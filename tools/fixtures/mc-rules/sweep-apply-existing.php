@@ -576,7 +576,24 @@ switch ( $step ) {
 	// Continue resumes by ID: a post created between batches below the cursor
 	// is never passed, one above it is, and total stays what it was at start.
 	case 'continue':
-		$snap   = mcae_snapshot();
+		$snap = mcae_snapshot();
+
+		// The step needs a free ID inside the reach, below its second-to-last
+		// post. A fresh seed has none (its items are contiguous), so make one:
+		// three items with a deleted filler between the first two.
+		$hole = array();
+		mcae_quiet( function () use ( &$hole ) {
+			foreach ( array( 'x', 'filler', 'y', 'z' ) as $name ) {
+				$hole[ $name ] = wp_insert_post( array(
+					'post_type'   => 'filler' === $name ? 'post' : 'mc_item',
+					'post_status' => 'publish',
+					'post_title'  => "Sweep AE hole $name",
+				) );
+			}
+			wp_delete_post( $hole['filler'], true );
+			unset( $hole['filler'] );
+		} );
+
 		$reach  = mcae_arm_batching( $harbor );
 		$choice = mcae_choice( OptionRuleStorage::KIND_TERM, 0 );
 		ExistingPostsApplier::start_over( $choice );
@@ -632,7 +649,7 @@ switch ( $step ) {
 		$t( '§ae9 changed accumulates across batches', $last['changed'], count( $reach ) + 1 );
 		$t( '§ae9 the sample fills to the cap across batches', count( $last['rows'] ), min( ExistingPostsApplier::REPORT_ROWS, count( $reach ) + 1 ) );
 
-		foreach ( $added as $id ) {
+		foreach ( array_merge( array_values( $added ), array_values( $hole ) ) as $id ) {
 			wp_delete_post( $id, true );
 		}
 		mcae_put_back( $snap );
