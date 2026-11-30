@@ -18,7 +18,7 @@
  *
  * A sweep file with no steps takes `-` in place of a step name.
  *
- * Exit status is nonzero if any step failed or died, so it drops into the same
+ * Exit status is nonzero if any step failed an mc_assert(), errored or died, so it drops into the same
  * checks as a single eval-file.
  *
  * @package Meta_Conductor
@@ -72,7 +72,9 @@ foreach ( $steps as $step ) {
 		WP_CLI::set_logger( new Mc_Run_Sweep_Logger( false ) );
 		register_shutdown_function(
 			function () use ( $mark ) {
-				file_put_contents( $mark, Mc_Run_Sweep_Logger::$errored ? 'fail' : 'ok' );
+				// A failed mc_assert() only logs, so it counts as a failed step too.
+				$failed = Mc_Run_Sweep_Logger::$errored || ! empty( $GLOBALS['mc_assert_failures'] );
+				file_put_contents( $mark, $failed ? 'fail' : 'ok' );
 				pcntl_exec( '/bin/true' );
 			}
 		);

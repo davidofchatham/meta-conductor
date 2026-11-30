@@ -495,6 +495,10 @@ if ( ! function_exists( 'mc_assert' ) ) {
 			sort( $want );
 		}
 		$pass = ( $got === $want );
+		if ( ! $pass ) {
+			// Read by run-sweep.php, which reports the step failed.
+			$GLOBALS['mc_assert_failures'] = ( $GLOBALS['mc_assert_failures'] ?? 0 ) + 1;
+		}
 		WP_CLI::log( sprintf(
 			'%s %s  got=%s want=%s',
 			$pass ? 'PASS' : 'FAIL',
