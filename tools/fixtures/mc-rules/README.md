@@ -2,7 +2,7 @@
 
 Fixture blueprint for meta-conductor behavioral testing on the local
 wp-litespeed testbed. **Composes on** the GBDTE `core-structures` blueprint
-(pins manifest `version: 4`) — seed core-structures first, then this.
+(`composes_on` floor: manifest `version: 4`) — seed core-structures first, then this. The env checks the floor and `defines` collisions under `bin/seed.sh` and `bin/seed-all.sh`; a direct `wp eval-file seed.php` checks neither.
 
 Requirements source: [`../handler-fixture-matrix.md`](../handler-fixture-matrix.md).
 

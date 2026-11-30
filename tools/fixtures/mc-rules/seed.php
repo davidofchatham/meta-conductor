@@ -3,13 +3,14 @@
  * mc-rules blueprint — seed applier.
  *
  * Idempotent: reads manifest.php, upserts by fixture slug. Composes on the
- * GBDTE core-structures blueprint (version pin checked in step 0).
+ * GBDTE core-structures blueprint. The env checks `composes_on` and `defines`
+ * collisions under bin/seed.sh and bin/seed-all.sh; a direct eval-file of this
+ * script runs neither check.
  *
  * Run (from the wp-litespeed env; path shown is the container mount):
  *   bin/wp.sh <site> eval-file <mounted-mc-repo>/tools/fixtures/mc-rules/seed.php
  *
  * ORDER IS LOAD-BEARING:
- *   0. compose pin  — core-structures manifest version >= composes_on
  *   1. mu-plugin loader stub (schema survives snapshot restore)
  *   2. schema registered NOW (init/acf already fired in this CLI run)
  *   3. RULES DISABLED — MC rule arrays emptied before any content write, so
@@ -55,43 +56,6 @@ $log = function ( $msg ) {
 
 require_once $mc_base . '/lookup.php';
 require_once $mc_base . '/resolve.php';
-
-// ---------------------------------------------------------------------------
-// 0. Compose pin — core-structures must satisfy `composes_on`. Sibling-repo
-// path holds on the Windows checkout (D:/Dev/Plugins) and the container
-// mount (/plugins) alike.
-// ---------------------------------------------------------------------------
-$mc_dep_name = $mc_manifest['composes_on']['blueprint'] ?? '';
-$mc_min_core = (int) ( $mc_manifest['composes_on']['min_version'] ?? 0 );
-if ( ! $mc_dep_name || ! $mc_min_core ) {
-	// Guard the two-key shape explicitly. A malformed composes_on would
-	// otherwise read as min_version 0 and silently disable the pin.
-	WP_CLI::error( "composes_on must be array( 'blueprint' => <name>, 'min_version' => <int> )" );
-}
-
-$mc_core_manifest_path = dirname( __DIR__, 4 ) . '/bws-gb-dynamic-tags-extensions/tools/fixtures/' . $mc_dep_name . '/manifest.php';
-if ( ! file_exists( $mc_core_manifest_path ) ) {
-	WP_CLI::error( $mc_dep_name . ' manifest not found at ' . $mc_core_manifest_path );
-}
-$mc_core_manifest = require $mc_core_manifest_path;
-if ( (int) $mc_core_manifest['version'] < $mc_min_core ) {
-	WP_CLI::error( sprintf(
-		'%s manifest v%d < pinned min v%d — update the pin or reseed against a newer core.',
-		$mc_dep_name, $mc_core_manifest['version'], $mc_min_core
-	) );
-}
-$log( sprintf( 'compose pin OK (%s v%d >= v%d)', $mc_dep_name, $mc_core_manifest['version'], $mc_min_core ) );
-
-// Collision guard — this blueprint must not redefine core-structures keys.
-foreach ( array( 'post_types', 'taxonomies', 'acf_groups' ) as $mc_kind ) {
-	$mc_overlap = array_intersect(
-		$mc_manifest['defines'][ $mc_kind ] ?? array(),
-		$mc_core_manifest['defines'][ $mc_kind ] ?? array()
-	);
-	if ( $mc_overlap ) {
-		WP_CLI::error( "composition collision on {$mc_kind}: " . implode( ', ', $mc_overlap ) );
-	}
-}
 
 // ---------------------------------------------------------------------------
 // 1. Mu-plugin loader stub (path computed at seed time, not committed).
