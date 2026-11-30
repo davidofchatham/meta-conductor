@@ -43,15 +43,16 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * permitted — the pass lock is the only guard (architecture.md invariant 17).
      *
      * The trailing removal branch is deliberate and load-bearing: it strips the
-     * target term from an out-of-range post regardless of who applied it, which
-     * is the retroactive ownership architecture.md invariant 19 accepts for this rule type (provenance
-     * is rejected). Do not "fix" it into a provenance check.
+     * target term from an out-of-range post inside the filter gate regardless
+     * of who applied it, which is the retroactive ownership architecture.md
+     * invariant 19 accepts for this rule type (provenance is rejected). Do not
+     * "fix" it into a provenance check.
      *
      * Returns whether the target-term taxonomy changed, so the bulk count is
      * honest (#31).
      */
     public function apply_to_post(int $post_id, array $rule): bool {
-        if (!$this->should_process_post($post_id, $rule) || !self::has_window($rule)) {
+        if (!$this->should_process_post($post_id, $rule) || !self::window($rule)) {
             return false;
         }
         $post = get_post($post_id);
@@ -70,39 +71,67 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     }
 
     /**
-     * Whether the rule names both ends of its window.
+     * The rule's window as `[start, end]` Y-m-d strings, or null when it is
+     * malformed: a date missing, not a real calendar date in exactly Y-m-d, or
+     * a start after the end (FW-37).
      *
-     * A missing date compares as `''`, which is below every Y-m-d, so an empty
-     * `end_date` reads as long expired and the removal branch would strip the
-     * target from every in-scope post on every pass. The UI marks both dates
-     * required, but a hand-authored or seeded row is not held to that.
+     * A malformed window makes the rule INERT — no apply, no removal, no cron
+     * selection. The dates are rule configuration, not post data, so an
+     * incomplete window is an authoring error, not a one-day or open-ended
+     * window. Raw strings used to be compared as-is: `''` sorts below every
+     * date (an empty end read as long expired), and `'not-a-date'` sorts above
+     * every date (an unparseable start removed the term, an unparseable end
+     * applied it forever).
+     *
+     * Each end is a whole day in site time, so the window holds while
+     * `start <= today <= end` (string comparison of normalized Y-m-d).
      */
-    private static function has_window(array $rule): bool {
-        return ($rule['start_date'] ?? '') !== '' && ($rule['end_date'] ?? '') !== '';
+    public static function window(array $rule): ?array {
+        $dates = [];
+        foreach (['start_date', 'end_date'] as $key) {
+            $value = $rule[$key] ?? '';
+            if (!is_string($value)) {
+                return null;
+            }
+            $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $value);
+            // Round-trip rejects rollover (2026-02-30) and trailing junk.
+            if (!$parsed || $parsed->format('Y-m-d') !== $value) {
+                return null;
+            }
+            $dates[] = $value;
+        }
+        return $dates[0] <= $dates[1] ? $dates : null;
     }
 
     /**
-     * Apply time-based rule to a post
+     * Apply time-based rule to a post.
+     *
+     * The taxonomy/term filter is a GATE on the whole rule, not a condition
+     * (FW-37, CONTEXT.md → Filter gate): a post that fails it is never
+     * touched, neither applied to nor removed from. A post that leaves the
+     * filter mid-window therefore keeps the term, the same cost the
+     * `post_status` gate already has. Within the gate the rule is owning.
+     *
+     * A malformed window (see `window()`) makes the rule inert: it returns
+     * before the gate, so nothing is applied or removed on any post.
      */
     private function apply_date_window_rule($post_id, $post, $rule) {
-        $current_date = current_time('Y-m-d');
-        $start_date = $rule['start_date'];
-        $end_date = $rule['end_date'];
-        
-        // Check if current date is within rule date range
-        $in_date_range = ($current_date >= $start_date && $current_date <= $end_date);
-        
-        // Check if post matches filter criteria
-        $matches_filter = $this->post_matches_filter($post_id, $rule);
-        
+        $window = self::window($rule);
+        if (!$window || !$this->post_matches_filter($post_id, $rule)) {
+            return;
+        }
+
+        $current_date  = current_time('Y-m-d');
+        $in_date_range = ($current_date >= $window[0] && $current_date <= $window[1]);
+
         $target_term = get_term($rule['target_term_id']);
         if (!$target_term || is_wp_error($target_term)) {
             return;
         }
-        
+
         $has_target_term = $this->post_has_terms($post_id, $target_term->taxonomy, array($target_term->term_id));
-        
-        if ($in_date_range && $matches_filter && !$has_target_term) {
+
+        if ($in_date_range && !$has_target_term) {
             // Apply the term
             $this->apply_terms_to_post($post_id, $target_term->taxonomy, array($target_term->term_id), 'merge');
             
@@ -213,7 +242,8 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
 
         foreach ($enabled_rules as $rule) {
             // Skip rules that haven't expired yet
-            if (!self::has_window($rule) || $current_date <= $rule['end_date']) {
+            $window = self::window($rule);
+            if (!$window || $current_date <= $window[1]) {
                 continue;
             }
 
@@ -236,8 +266,8 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     }
 
     /**
-     * The posts an expired rule still holds its target term on — the sweep's
-     * selection, with no effect of its own.
+     * The posts an expired rule still holds its target term on, inside its
+     * filter gate — the sweep's selection, with no effect of its own.
      *
      * @param array $rule One expired, enabled time-based rule.
      * @return int[] Post IDs, possibly empty.
@@ -279,6 +309,16 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
             )
         ));
 
-        return array_map('intval', (array) $posts_with_term);
+        // The filter gate, through the same predicate the pass uses, so the
+        // selection cannot drift from it (FW-37). A post outside the gate is one
+        // the rule will not touch, and enqueuing it would run a full pass that
+        // nothing provoked.
+        $selected = array();
+        foreach (array_map('intval', (array) $posts_with_term) as $post_id) {
+            if ($this->post_matches_filter($post_id, $rule)) {
+                $selected[] = $post_id;
+            }
+        }
+        return $selected;
     }
 }

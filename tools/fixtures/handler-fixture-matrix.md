@@ -124,10 +124,10 @@ Status (L1)          — second root: related/time-based targets live here so
 |---|---|
 | Trigger | `save_post` p20, `publish_post` p10, cron `bws_taxonomy_manager_cleanup` (daily). |
 | Schema | Any taxonomy — target `mc_topic:Archived` / `Featured`. Filter needs posts with/without terms in `filter_taxonomies` / `filter_terms`. |
-| Data | `mc_item` posts: one matching filter, one not. Dates seeded relative to run day: in-range rule (`{TODAY-1}`..`{TODAY+7}`), expired (`{TODAY-30}`..`{TODAY-2}`), future (`{TODAY+10}`..`{TODAY+20}`). String Y-m-d comparison. |
+| Data | `mc_item` posts: one matching filter, one not. Dates seeded relative to run day: in-range rule (`{TODAY-1}`..`{TODAY+7}`), expired (`{TODAY-30}`..`{TODAY-2}`), future (`{TODAY+10}`..`{TODAY+20}`). Strict Y-m-d parse, then string comparison; a malformed window (missing, unparseable, reversed) makes the rule inert (FW-37). |
 | Rule config | `start_date`/`end_date` (Y-m-d, required), `target_term_id` (single), `filter_taxonomies`, `filter_terms`, `post_types: ['mc_item']`. |
 | Rules to seed | 3 (in-range / expired / future). |
-| Mutates | Merge-adds target in-range on save; removes when outside range; cron cleanup strips expired target from ALL matching posts (no provenance tracking — over-removal is current known behavior, assert it as-is). |
+| Mutates | Merge-adds target in-range on save; removes when outside range; cron cleanup strips expired target from ALL matching posts inside the filter gate (no provenance tracking — over-removal is current known behavior, assert it as-is). The taxonomy/term filter gates removal as well as apply (FW-37). |
 | Scenarios | Save in-range → term added; save post against expired rule holding the term → removed; future rule → no-op; cron fire (`wp cron event run bws_taxonomy_manager_cleanup` or `do_action` eval) → bulk strip. |
 | Shared reuse | None. |
 
@@ -584,7 +584,8 @@ this is date-independent.)
   added (`post_matches_filter` returns false).
 - **§6b future no-op** ✅ save a clean item → the future rule adds nothing.
 - **§6c expired removal on save** ✅ item holding Archived → save → the expired
-  rule removes it (`!in_date_range && has_target`). (Side effect: an item whose
+  rule removes it (`!in_date_range && has_target`; rule[1] has no filter, so
+  the FW-37 gate passes). (Side effect: an item whose
   only `mc_topic` term is Archived momentarily satisfies rule[0]'s taxonomy
   filter, so Featured is added in the same save — expected multi-rule
   composition, not a defect.)
@@ -692,6 +693,7 @@ this is date-independent.)
   own `publish_post` hook is gone; a draft→publish transition reaches the pass
   through the dispatcher's save-path drain (`wp_after_insert_post` p999), with
   no explicit drain in the sweep. (`sweep-61-appliers.php` step `publish`.)
+- **§6j–§6m the filter is a gate; a malformed window is inert** ✅ *(FW-37.)* Hand-authored single rules on `item-solo-a`/`item-solo-b`, filter `filter_terms: [Coastal]` (a taxonomy filter on `mc_topic` would be satisfied by the target itself). §6j: an in-window post that loses Coastal keeps Featured — gate, not condition. §6k (save) and §6l (cron): an expired rule leaves Archived on the post without Coastal, and the control with Coastal loses it. §6m: a reversed range, an unparseable start and an unparseable end, ungated, neither remove nor apply on save or cron. Against the pre-FW-37 handler §6k, §6l and §6m fail. (`sweep-fw37-date-window.php`.)
 - Negative controls unchanged.
 
 ### §7 title_slug — results

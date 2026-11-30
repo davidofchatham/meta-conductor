@@ -5,6 +5,16 @@ All notable changes to Meta Conductor are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **A *Set terms from a date window* rule's taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched, and a post that left the filters mid-window kept the term until then. Now a post that leaves the filters keeps the term, as a post that leaves the rule's *Post status* limit already does, and the daily cleanup skips posts outside the filters. A rule with no filter behaves as before. No stored shape changes.
+
+### Fixed
+
+- **A date-window rule with an incomplete or invalid window does nothing.** If a start or end date is missing, is not a real date, or the start falls after the end, the rule neither adds nor removes its term, on save or in the daily cleanup. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires both dates, so this affects only hand-written or imported rules. No stored shape changes.
+
 ## [0.12.0] — 2026-11-19
 
 ### Highlights
