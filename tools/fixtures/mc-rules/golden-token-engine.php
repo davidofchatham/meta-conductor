@@ -295,11 +295,19 @@ if (!is_array($stored)) {
     exit(1);
 }
 
+// `!==` reads key order, and a rule array's order carries no meaning.
+$sorted = static function (?array $row): ?array {
+    if (isset($row['rule'])) {
+        ksort($row['rule']);
+    }
+    return $row;
+};
+
 $fail = 0;
 foreach (['resolver', 'rules'] as $table) {
     foreach ($stored[$table] as $i => $row) {
         $now = $golden[$table][$i] ?? null;
-        if ($now !== $row) {
+        if ($sorted($now) !== $sorted($row)) {
             $fail++;
             echo "FAIL $table #$i: " . json_encode($row['pattern'] ?? $row['rule']['name'])
                 . ' expected ' . json_encode($row['out']) . ' got ' . json_encode($now['out'] ?? null) . "\n";
