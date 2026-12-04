@@ -163,10 +163,17 @@ final class TokenEngine {
      * anything `strtotime()` accepts. A wall-clock value reads as site time; a
      * timestamp or a string carrying its own zone converts into it. Date-only
      * formats zero the time (`!`) — without it the clock fills hour and minute.
+     * The combined `Y-m-dTH:i(:s)` shape is strict: an impossible value is
+     * null, where `strtotime()` would roll it over.
      */
     public static function parse_date(string $value): ?\DateTimeImmutable {
         if (trim($value) === '') return null;
         $tz = wp_timezone();
+        if (preg_match('/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/D', trim($value), $m)) {
+            $real = checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                && $m[4] < 24 && $m[5] < 60 && ($m[6] ?? 0) < 60;
+            return $real ? new \DateTimeImmutable($m[0], $tz) : null;
+        }
         foreach (['!Ymd', '!Y-m-d', 'Y-m-d H:i:s', '!d/m/Y'] as $format) {
             $dt = \DateTimeImmutable::createFromFormat($format, $value, $tz);
             if ($dt !== false) return $dt;

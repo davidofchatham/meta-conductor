@@ -21,7 +21,10 @@
             "d_unix": "1775260800",
             "d_str": "April 3 2026 22:15",
             "d_bad": "garbage",
-            "d_empty": ""
+            "d_empty": "",
+            "d_t": "2026-04-03T23:30",
+            "d_ts": "2026-04-03T23:30:45",
+            "d_tbad": "2026-02-30T10:00"
         },
         "terms": {
             "mc_topic": [
@@ -5559,6 +5562,1686 @@
         },
         {
             "pattern": "A: {date_day:d_empty} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "04"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_t}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_t} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "2026"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 2026 | B"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "April"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "04"
+        },
+        {
+            "pattern": "{date_month:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "04"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: April | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "A: {date_month:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 04 | B"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "03"
+        },
+        {
+            "pattern": "{date_day:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "03"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "A: {date_day:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 03 | B"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "23"
+        },
+        {
+            "pattern": "{date_hour:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "23"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "A: {date_hour:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 23 | B"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "30"
+        },
+        {
+            "pattern": "{date_minute:d_ts}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "30"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "A: {date_minute:d_ts} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": "A: 30 | B"
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_year:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_year:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_month:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_month:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_day:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_day:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_hour:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_hour:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "{date_minute:d_tbad}",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "title",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "title",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "",
+            "guard": false,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
+            "context": "slug",
+            "computed_title": "Harbor Light Coastal 2026 April",
+            "guard": true,
+            "out": ""
+        },
+        {
+            "pattern": "A: {date_minute:d_tbad} | B",
             "context": "slug",
             "computed_title": "Harbor Light Coastal 2026 April",
             "guard": false,

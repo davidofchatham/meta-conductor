@@ -13,6 +13,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **An impossible date-time written as `YYYY-MM-DDTHH:MM` (with or without seconds) no longer rolls over to a later date.** A value such as `2026-02-30T10:00` now reads as no date, so a date token over it renders empty. Before, it rendered as 2 March. No stored shape changes.
 - **A date-window rule with an incomplete or invalid window does nothing.** If a start or end date is missing, is not a real date, or the start falls after the end, the rule neither adds nor removes its term, on save or in the daily cleanup. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires both dates, so this affects only hand-written or imported rules. No stored shape changes.
 
 ## [0.12.0] — 2026-11-19

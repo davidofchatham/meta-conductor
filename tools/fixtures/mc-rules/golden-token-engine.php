@@ -31,6 +31,9 @@
  * FW-40 04 moved date parsing to site time: the `d_unix` day/hour rows were
  * edited by hand to the New York parts, not recaptured.
  *
+ * FW-3 02 made the combined `Y-m-dTH:i(:s)` shape strict: the `d_t*` resolver
+ * rows were captured after that change and spliced in, the other rows kept.
+ *
  * NON-MUTATING: no post is saved and no option written.
  *
  * Run (the plugin mount is read-only, so the fixture is written from stdout):
@@ -130,6 +133,9 @@ $grid_src = [
         'd_str'   => 'April 3 2026 22:15',
         'd_bad'   => 'garbage',
         'd_empty' => '',
+        'd_t'     => '2026-04-03T23:30',
+        'd_ts'    => '2026-04-03T23:30:45',
+        'd_tbad'  => '2026-02-30T10:00',
     ],
     'terms' => [
         'mc_topic' => [['Harbor', 'harbor'], ['Coastal Waters', 'coastal-waters']],
@@ -143,8 +149,8 @@ $tokens = [
     'term:mc_topic', 'terms:mc_topic', 'term:mc_flag', 'terms:mc_flag',
     'mta:typo', 'default_title', 'default_slug',
 ];
-foreach (['d_ymd', 'd_iso', 'd_dt', 'd_dmy', 'd_unix', 'd_str', 'd_bad', 'd_empty'] as $k) {
-    $parts = in_array($k, ['d_dt', 'd_unix', 'd_str'], true)
+foreach (['d_ymd', 'd_iso', 'd_dt', 'd_dmy', 'd_unix', 'd_str', 'd_bad', 'd_empty', 'd_t', 'd_ts', 'd_tbad'] as $k) {
+    $parts = in_array($k, ['d_dt', 'd_unix', 'd_str', 'd_t', 'd_ts', 'd_tbad'], true)
         ? ['year', 'month', 'day', 'hour', 'minute']
         : ['year', 'month', 'day'];
     foreach ($parts as $p) {
