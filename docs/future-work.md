@@ -88,7 +88,7 @@ Open: spec and 11 tickets written (`temporal-rule/01`–`11`), 01–03 built. Ti
 
 Before closing: move the *Model decision* and its **Rejected** list out of this row into [storage-model.md](storage-model.md), leaving a one-line pointer here; then update the `docs/adr/README.md` 0001 row, which cites this row as the decision's home.
 
-Blocked by: —  •  Interacts with: FW-9, FW-25, FW-76
+Blocked by: —  •  Interacts with: FW-9, FW-25, FW-64, FW-76
 
 #### FW-6 — Document classes from terms/fields
 
@@ -837,9 +837,9 @@ Detail home: none; this row carries it.
 
 Progress: Not started. Raised in the 2026-11-12 FW-63 grilling session, which left the cron hook alone so the id rename stays mechanical.
 
-Open: the cron hook is persisted state, so renaming it needs an upgrade step that clears the old scheduled event and schedules the new one (the transients expire on their own). Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
+Open: nothing schedules or listens on the cron hook since FW-3 ticket 03; only the deactivate and uninstall routines in `meta-conductor.php` still clear it. An upgraded site may still hold the old scheduled event, so retiring the name needs an upgrade step that clears it, with nothing to reschedule; FW-3's own sweep (ticket 08) is a separate hook. The transients expire on their own. Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
 
-Blocked by: —  •  Interacts with: FW-63 (closed)
+Blocked by: —  •  Interacts with: FW-3, FW-63 (closed)
 
 #### FW-78 — Lint the future-work tracker's mechanical rules
 
