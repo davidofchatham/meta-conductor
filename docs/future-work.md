@@ -807,10 +807,10 @@ Progress: Not started. Partial coverage exists today from `verify-config-helpers
 Open:
 
 - **The gap that matters** is the malformed or partially-populated payload. A condition-hidden subfield is *dropped* from the save payload server-side, so an absent subfield is the normal case, not an edge case — happy-path assertions do not catch a helper that fatals or silently blanks a title when one is missing.
-- **Three decisions before any code:** whether PHPUnit runs in CI (there is no test workflow today — only `claude.yml`, `claude-code-review.yml`, `release.yml`) or stays a local gate like H1–H14; whether WP calls are stubbed or a WP test bootstrap is pulled in (the former keeps the suite runnable on bare host PHP like the existing harnesses, the latter is a far heavier dependency); and whether the plain-PHP harnesses stay — they should, since several are *source-inspection* checks that PHPUnit fits poorly.
+- **Three decisions before any code:** whether PHPUnit runs in CI alongside the plain-PHP gates (`static-gates.yml`) or stays local-only; whether WP calls are stubbed or a WP test bootstrap is pulled in (the former keeps the suite runnable on bare host PHP like the existing harnesses, the latter is a far heavier dependency); and whether the plain-PHP harnesses stay — they should, since several are *source-inspection* checks that PHPUnit fits poorly.
 - **Scope when it lands:** `require-dev` on PHPUnit plus a `/tests export-ignore` check so nothing new reaches the ZIP. Note the helpers are no longer uniform — four of the five now read the unified repeater's rows, while `snapshot_claim_override_labels` still reads the General tab's per-taxonomy default; fixtures must reflect that split rather than assume one shape.
 
-Blocked by: —  •  Interacts with: FW-20, FW-77
+Blocked by: —  •  Interacts with: FW-20, FW-77 (closed)
 
 #### FW-45 — Assess Wireframe 1.1 features
 
@@ -841,18 +841,6 @@ Open: the cron hook is persisted state, so renaming it needs an upgrade step tha
 
 Blocked by: —  •  Interacts with: FW-63 (closed)
 
-#### FW-77 — CI runs the static gates
-
-The `tests/*.php` gates (H1–H17 and the unnumbered ones) run only when someone remembers to; CI runs only the private-citation guard and there is no pre-commit hook. Every gate needs only host PHP and the committed `vendor/`, so a CI job can loop them on push and PR.
-
-Detail home: `.scratch/retro-2026-12-04/handoff.md` §A.
-
-Progress: Not started. Raised in the 2026-12-04 FW-3 retro.
-
-Open: which gates, if any, assume a local path or sibling repo and need an explicit skip; whether the job becomes a required check.
-
-Blocked by: —  •  Interacts with: FW-27, FW-78
-
 #### FW-78 — Lint the future-work tracker's mechanical rules
 
 The *Maintenance* rules for this file that a script can check — id order within a section, `Interacts with:` recorded on both sides, ids never reused, typed `Blocked by:` — are enforced by hand. A script beside the citation guard, run in the same CI job with a planted-violation self-test, would catch them.
@@ -863,7 +851,7 @@ Progress: Not started. Raised in the 2026-12-04 FW-3 retro.
 
 Open: the file already has one ordering exception (FW-75 sits among lower ids under Rule types); fix it or exempt it, and settle whether the rule is strict id order or "append at the end of the section".
 
-Blocked by: —  •  Interacts with: FW-77
+Blocked by: —  •  Interacts with: FW-77 (closed)
 
 ---
 
@@ -895,6 +883,7 @@ Shipped or cut items retire here, densely — a closed item is read in bulk and 
 | FW-67 | Source status gate for cross-post tokens | `{parent:…}` (the bare `{parent:slug}` included) and `{refs:…}` read only a PUBLISHED related post. A draft, pending, scheduled, private or trashed one is a held-back source: `PostTokenSource::related()` answers a `GatedTokenSource` (a null object, so the six-method interface H17 pins is unchanged), its tokens render empty, and `refs` reads the first published member. `TokenEngine::all_gated()` skips a pattern whose every token is held back, per pattern in a title & slug rule: the title, slug or field keeps its value. Fixed publish-only behavior, no per-rule list; empty or unset own tokens keep their old behavior (the question that left is FW-74). A `refs` receiver is not updated when its source publishes (FW-68). | [#94](https://github.com/davidofchatham/meta-conductor/pull/94), 2026-11-18, unreleased; [architecture.md](architecture.md) (Relation prefixes); [design-history/cross-post-tokens.md](design-history/cross-post-tokens.md) |
 | FW-63 | Rule-type ids that read like their labels | The seven types FW-14 labels now store ids that are their label minus the leading verb, with no `_rules` suffix: `terms_from_term_hierarchy`, `terms_from_trigger_term`, `terms_from_date_window`, `restrict_term_count`, `restrict_terms_by_level`, `title_slug_from_pattern`, `field_from_pattern`. Descriptor and handler classes, their files, constants and the test and fixture names that embed an old string were renamed with them. `Storage\RuleTypeIdMigration` rewrites the stored `type` strings once, from `check_version()` on `admin_init` (so a WP-CLI call alone does not run it), behind its own schema flag, order and row bodies untouched; there is no read-time fallback, so an unmigrated row is skipped as an unknown type. **The migration, its harness and its flag option are deleted one minor release after it ships.** Checked by the full testbed sweep list before and after (same results) and by a dev swap on the Site H clone (nine `related_rules` rows converted in place, rolled back with `--live`). Left alone: helper classes, numbered sweep and test files, the cleanup cron hook (FW-64). Not covered, migrated by their own rows: `propagation` and `related_post_terms` (FW-61), FW-5's type and FW-8's, which are born on final ids. Releases together with FW-14 and FW-61. | [#88](https://github.com/davidofchatham/meta-conductor/pull/88), 2026-11-12; [design-history/rule-type-ids.md](design-history/rule-type-ids.md) |
 | FW-70 | Make the mc-rules fixture posts survive a `title_slug` rename | `seed.php` stamps every manifest post with `_mc_fixture_slug` (the manifest key) and `mc_fixture_find_post()` tries the stamp first, falling back to `post_name` for a post seeded before it, so `mc_pid()` and the seed upsert survive the fixture's own rename; `verify.php` asserts the stamp and counts duplicates across stamp and name. Proven on the testbed: `sweep-fw61-mirror first` renamed `item-alpha`, `mc_pid()` still resolved it, a re-seed left one post and wrote the `post_name` back, and `mc_restore()` ran clean. Left as is: a post renamed before it was ever stamped still needs its `post_name` restored by hand once (matrix §7); core-structures posts stay looked up by name. | 2026-11-16, direct to `main` |
+| FW-77 | CI runs the static gates | `scripts/run-static-gates.sh` runs every `tests/*.php` gate; CI runs it on pushes to `main` and on PRs (PHP 8.1 and 8.5) with a planted-error self-test, and the release workflow runs it before building the ZIP. No gate needed a skip. Not a required check: `main` stays unprotected so direct commits keep working. | [static-gates.yml](../.github/workflows/static-gates.yml) |
 
 ---
 
