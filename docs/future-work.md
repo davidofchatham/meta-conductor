@@ -78,17 +78,17 @@ Blocked by: —  •  Interacts with: FW-61 (closed)
 
 Evolve the binary Date Window rule (in-window → apply, out → remove, fixed date-only window typed on the rule) into one rule expressing before/during/after auto-tagging across a datetime window, with boundaries readable from per-post ACF/meta fields — including a single combined `datetime` value as Pie Calendar stores — plus "trigger X time before/after a date". Ships a **Pie Calendar source preset** (start/end/all-day meta keys pre-filled) and honors an **all-day boolean field** as a boundary-time override.
 
-Detail home: `.scratch/plans/temporal-rule.md` (scoping + open questions). Domain vocab: [CONTEXT.md](../CONTEXT.md).
+Detail home: `.scratch/temporal-rule/spec.md` (spec, 2026-12-04); `.scratch/plans/temporal-rule.md` (scoping decisions and rejected options). Domain vocab: [CONTEXT.md](../CONTEXT.md).
 
-Model decision: build the storage shape and handler as the **general** model, not a fixed before/during/after machine. A rule holds optional **boundaries** and a list of **actions**, each an `{interval, overlap, applied term}` scoped to a **phase**, with per-boundary **offsets** and **fallback durations**. The 0.x UI generates only a constrained subset (fixed phase slots plus about-to-start / just-started / about-to-end / just-ended presets); a later release exposes a free action builder writing the same `actions[]`. The storage shape is the hard-to-change contract, so the builder then needs no migration; the cost is handler complexity (within-phase stack/replace, phase reconciliation) the shipped UI does not exercise. Storage stays Options (canonical-shape adapter, no dot-notation). Two such rules naming one term over overlapping post types may fight, which is a collision (architecture.md invariant 19). **Rejected:** a fixed 3-state model with migration later (migrating live user data is the expensive, error-prone path); deferring about-to-start/end to the post-1.0 builder (drops a feature wanted now); provenance (architecture.md invariant 19, *Rejected: provenance*).
+Model decision: build the storage shape and handler as the **general** model, not a fixed before/during/after machine. A rule holds optional **boundaries** and a list of **actions**, each an `{interval, supersedes, applied term}` scoped to one **phase**, with per-boundary **offsets** and **fallback durations**. The 0.x UI generates only a constrained subset (fixed phase slots plus about-to-start / just-started / about-to-end / just-ended presets); a later release exposes a free action builder writing the same `actions[]`. The storage shape is the hard-to-change contract, so the builder then needs no migration; the cost is handler complexity (within-phase supersedes, phase reconciliation) the shipped UI does not exercise. Storage stays Options (canonical-shape adapter, no dot-notation). Two such rules naming one term over overlapping post types may fight, which is a collision (architecture.md invariant 19). **Rejected:** a fixed 3-state model with migration later (migrating live user data is the expensive, error-prone path); deferring about-to-start/end to the post-1.0 builder (drops a feature wanted now); provenance (architecture.md invariant 19, *Rejected: provenance*).
 
-Progress: Scoping. Absorbs the "post expires N after its date field" pattern and the previously planned date-based taxonomy rule, folded in rather than built as a separate type. Storage settled: Options, normalized through the canonical-shape adapter, no dot-notation — **not** gated on CPT and not migrating to CPT (see *Model decision* above). Since the ordered list shipped in 0.8.0 this is a `type` within `term_rules`, not its own array.
+Progress: Scoping. Absorbs the "post expires N after its date field" pattern and the previously planned date-based taxonomy rule, folded in rather than built as a separate type. Storage settled: Options, normalized through the canonical-shape adapter, no dot-notation — **not** gated on CPT and not migrating to CPT (see *Model decision* above). Since the ordered list shipped in 0.8.0 this is a `type` within `term_rules`, not its own array. Scoping grill closed 2026-12-04: the type keeps the id `terms_from_date_window` and changes in place with no migration, because the Date Window rule is not in real use. Terms are its only effect; the status effect split out to FW-76. Decisions are in the detail home and [CONTEXT.md](../CONTEXT.md).
 
-Open: the dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
+Open: spec and 11 tickets written (`temporal-rule/01`–`11`), none built. Ticket 01 is a probe that a nested `actions` repeater renders, saves and survives `sweep-58-roundtrip.php` inside a `term_rules` row; if it fails, actions fall back to flat subfields and a later builder needs a migration. The shipped Date Window never sweeps a window *opening*: its cron selects only posts already holding the term after the end has passed, so a post gains the term on open only when saved or applied. FW-3's own two-tier sweep fixes that, and no issue is filed for it. The dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
 
 Before closing: move the *Model decision* and its **Rejected** list out of this row into [storage-model.md](storage-model.md), leaving a one-line pointer here; then update the `docs/adr/README.md` 0001 row, which cites this row as the decision's home.
 
-Blocked by: —  •  Interacts with: FW-9, FW-25
+Blocked by: —  •  Interacts with: FW-9, FW-25, FW-76
 
 #### FW-6 — Document classes from terms/fields
 
@@ -134,13 +134,13 @@ Blocked by: —  •  Interacts with: FW-25, FW-54, FW-55, FW-63 (closed)
 
 #### FW-9 — Status mirroring for ACF-reference rules
 
-Set referenced posts' publication status from the owner — an unpublished owner making its events private, so editors can preview while the frontend hides them. Replaces the standalone script's term-withholding hack, and shares a `set_managed_status()` status-effect primitive with FW-3's future "set post status" action.
+Set referenced posts' publication status from the owner — an unpublished owner making its events private, so editors can preview while the frontend hides them. Replaces the standalone script's term-withholding hack, and shares a `set_managed_status()` status-effect primitive with FW-76's "set post status" temporal action.
 
 Detail home: `.scratch/plans/status-mirroring.md` (full scope + open questions).
 
 Progress: Not started; has its own plan. Deferred from the 0.5.0 ACF-reference rework.
 
-Blocked by: —  •  Interacts with: FW-3, FW-10
+Blocked by: —  •  Interacts with: FW-3, FW-10, FW-76
 
 #### FW-10 — ACF-reference enhancements (deferred from 0.5.0)
 
@@ -219,7 +219,7 @@ Progress: Not started. `ConfigHelpers::claim_field()` already exists and is id-a
 
 Open: ⚠️ **constrained by the jurisdiction law** (CONTEXT.md → *Jurisdiction*) — *owning requires a statically enumerable jurisdiction*. `terms_from_date_window` and `terms_from_trigger_term` qualify (one configured target term each), so owning↔contributing is a genuine choice for them; the trigger-term half is FW-75. `hierarchical` does **not**: its derivable set is data-dependent, which is why it already buys the forbidden cell with `_bws_auto_terms` provenance meta — offering it *owning* would need that meta generalized or a silent widening to the whole taxonomy. `level_restriction` is restricting by construction with no meaningful alternative. So this is **not one uniform dropdown**; it is a per-rule-type legality question, and that is the real work.
 
-Blocked by: —  •  Interacts with: FW-3, FW-8, FW-12, FW-24, FW-28, FW-54, FW-66, FW-75
+Blocked by: —  •  Interacts with: FW-3, FW-8, FW-12, FW-24, FW-28, FW-54, FW-66, FW-75, FW-76
 
 #### FW-75 — Trigger-term `bidirectional` as a claim control
 
@@ -393,6 +393,20 @@ Progress: Not started.
 Open: the option's shape (a toggle under Owning, or a fourth claim value); whether ACF emptying counts as a detach or stays sever-only; the new `post_parent` → 0 capture belongs in the shared `ParentRelationship`, reaching the queue like an ACF sever does.
 
 Blocked by: —  •  Interacts with: FW-5 (closed)
+
+#### FW-76 — Set post status from a temporal phase
+
+A temporal rule action whose effect sets the post's status for a phase (for example private after an event ends) instead of applying a term. It slots into FW-3's tagged effect shape with no storage migration, and consumes FW-9's `set_managed_status()` primitive rather than writing status itself.
+
+Axes: basis **ambient** ("now"), effect target **post status** (scalar), claim undecided.
+
+Detail home: `.scratch/plans/temporal-rule.md` (the parked effect-dispatch notes and their rejected dead-ends).
+
+Progress: Not started. Split out of FW-3 on 2026-12-04 so the temporal rule ships with terms only.
+
+Open: a status is a scalar, so a rule that owns it without provenance has no way to tell a status it set from one an editor chose, and so no safe way to revert it when a phase says hands-off. The driving scenario may want a weaker claim than terms get, because an editor can fix a status by hand.
+
+Blocked by: `row:FW-9`, `decision:claim over a scalar status without provenance`  •  Interacts with: FW-3, FW-25
 
 ### Correctness, Consistency, Architecture
 
@@ -793,10 +807,10 @@ Progress: Not started. Partial coverage exists today from `verify-config-helpers
 Open:
 
 - **The gap that matters** is the malformed or partially-populated payload. A condition-hidden subfield is *dropped* from the save payload server-side, so an absent subfield is the normal case, not an edge case — happy-path assertions do not catch a helper that fatals or silently blanks a title when one is missing.
-- **Three decisions before any code:** whether PHPUnit runs in CI (there is no test workflow today — only `claude.yml`, `claude-code-review.yml`, `release.yml`) or stays a local gate like H1–H14; whether WP calls are stubbed or a WP test bootstrap is pulled in (the former keeps the suite runnable on bare host PHP like the existing harnesses, the latter is a far heavier dependency); and whether the plain-PHP harnesses stay — they should, since several are *source-inspection* checks that PHPUnit fits poorly.
+- **Three decisions before any code:** whether PHPUnit runs in CI alongside the plain-PHP gates (`static-gates.yml`) or stays local-only; whether WP calls are stubbed or a WP test bootstrap is pulled in (the former keeps the suite runnable on bare host PHP like the existing harnesses, the latter is a far heavier dependency); and whether the plain-PHP harnesses stay — they should, since several are *source-inspection* checks that PHPUnit fits poorly.
 - **Scope when it lands:** `require-dev` on PHPUnit plus a `/tests export-ignore` check so nothing new reaches the ZIP. Note the helpers are no longer uniform — four of the five now read the unified repeater's rows, while `snapshot_claim_override_labels` still reads the General tab's per-taxonomy default; fixtures must reflect that split rather than assume one shape.
 
-Blocked by: —  •  Interacts with: FW-20
+Blocked by: —  •  Interacts with: FW-20, FW-77 (closed)
 
 #### FW-45 — Assess Wireframe 1.1 features
 
@@ -826,6 +840,18 @@ Progress: Not started. Raised in the 2026-11-12 FW-63 grilling session, which le
 Open: the cron hook is persisted state, so renaming it needs an upgrade step that clears the old scheduled event and schedules the new one (the transients expire on their own). Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
 
 Blocked by: —  •  Interacts with: FW-63 (closed)
+
+#### FW-78 — Lint the future-work tracker's mechanical rules
+
+The *Maintenance* rules for this file that a script can check — id order within a section, `Interacts with:` recorded on both sides, ids never reused, typed `Blocked by:` — are enforced by hand. A script beside the citation guard, run in the same CI job with a planted-violation self-test, would catch them.
+
+Detail home: `.scratch/retro-2026-12-04/handoff.md` §B.
+
+Progress: Not started. Raised in the 2026-12-04 FW-3 retro.
+
+Open: the file already has one ordering exception (FW-75 sits among lower ids under Rule types); fix it or exempt it, and settle whether the rule is strict id order or "append at the end of the section".
+
+Blocked by: —  •  Interacts with: FW-77 (closed)
 
 ---
 
@@ -857,6 +883,7 @@ Shipped or cut items retire here, densely — a closed item is read in bulk and 
 | FW-67 | Source status gate for cross-post tokens | `{parent:…}` (the bare `{parent:slug}` included) and `{refs:…}` read only a PUBLISHED related post. A draft, pending, scheduled, private or trashed one is a held-back source: `PostTokenSource::related()` answers a `GatedTokenSource` (a null object, so the six-method interface H17 pins is unchanged), its tokens render empty, and `refs` reads the first published member. `TokenEngine::all_gated()` skips a pattern whose every token is held back, per pattern in a title & slug rule: the title, slug or field keeps its value. Fixed publish-only behavior, no per-rule list; empty or unset own tokens keep their old behavior (the question that left is FW-74). A `refs` receiver is not updated when its source publishes (FW-68). | [#94](https://github.com/davidofchatham/meta-conductor/pull/94), 2026-11-18, unreleased; [architecture.md](architecture.md) (Relation prefixes); [design-history/cross-post-tokens.md](design-history/cross-post-tokens.md) |
 | FW-63 | Rule-type ids that read like their labels | The seven types FW-14 labels now store ids that are their label minus the leading verb, with no `_rules` suffix: `terms_from_term_hierarchy`, `terms_from_trigger_term`, `terms_from_date_window`, `restrict_term_count`, `restrict_terms_by_level`, `title_slug_from_pattern`, `field_from_pattern`. Descriptor and handler classes, their files, constants and the test and fixture names that embed an old string were renamed with them. `Storage\RuleTypeIdMigration` rewrites the stored `type` strings once, from `check_version()` on `admin_init` (so a WP-CLI call alone does not run it), behind its own schema flag, order and row bodies untouched; there is no read-time fallback, so an unmigrated row is skipped as an unknown type. **The migration, its harness and its flag option are deleted one minor release after it ships.** Checked by the full testbed sweep list before and after (same results) and by a dev swap on the Site H clone (nine `related_rules` rows converted in place, rolled back with `--live`). Left alone: helper classes, numbered sweep and test files, the cleanup cron hook (FW-64). Not covered, migrated by their own rows: `propagation` and `related_post_terms` (FW-61), FW-5's type and FW-8's, which are born on final ids. Releases together with FW-14 and FW-61. | [#88](https://github.com/davidofchatham/meta-conductor/pull/88), 2026-11-12; [design-history/rule-type-ids.md](design-history/rule-type-ids.md) |
 | FW-70 | Make the mc-rules fixture posts survive a `title_slug` rename | `seed.php` stamps every manifest post with `_mc_fixture_slug` (the manifest key) and `mc_fixture_find_post()` tries the stamp first, falling back to `post_name` for a post seeded before it, so `mc_pid()` and the seed upsert survive the fixture's own rename; `verify.php` asserts the stamp and counts duplicates across stamp and name. Proven on the testbed: `sweep-fw61-mirror first` renamed `item-alpha`, `mc_pid()` still resolved it, a re-seed left one post and wrote the `post_name` back, and `mc_restore()` ran clean. Left as is: a post renamed before it was ever stamped still needs its `post_name` restored by hand once (matrix §7); core-structures posts stay looked up by name. | 2026-11-16, direct to `main` |
+| FW-77 | CI runs the static gates | `scripts/run-static-gates.sh` runs every `tests/*.php` gate; CI runs it on pushes to `main` and on PRs (PHP 8.1 and 8.5) with a planted-error self-test, and the release workflow runs it before building the ZIP. No gate needed a skip. Not a required check: `main` stays unprotected so direct commits keep working. | [#96](https://github.com/davidofchatham/meta-conductor/pull/96), 2026-12-04; [static-gates.yml](../.github/workflows/static-gates.yml) |
 
 ---
 

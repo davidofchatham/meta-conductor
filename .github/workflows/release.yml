@@ -36,6 +36,14 @@ jobs:
             exit 1
           fi
 
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.1'
+          coverage: none
+
+      - name: Run the static gates
+        run: bash scripts/run-static-gates.sh
+
       - name: Build distribution ZIP
         run: |
           # git archive honors .gitattributes export-ignore, so dev-only files
