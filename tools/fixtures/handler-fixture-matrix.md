@@ -125,10 +125,10 @@ Status (L1)          — second root: related/time-based targets live here so
 | Trigger | None of its own: `TermDispatcher` runs it. No cron since FW-3 took it off `bws_taxonomy_manager_cleanup`. The §6e–§6m evidence below predates that and the `actions` shape. |
 | Schema | Any taxonomy — action terms `mc_topic:Archived` / `Featured`. Filter needs posts with/without terms in `filter_taxonomies` / `filter_terms`. |
 | Data | `mc_item` posts: one matching filter, one not. Dates seeded relative to run day: in-range rule (`{TODAY-1}`..`{TODAY+7}`), past (`{TODAY-30}`..`{TODAY-2}`), future (`{TODAY+10}`..`{TODAY+20}`). Date-only = whole day, a time makes the boundary an instant, range half-open `[start, end)`; a malformed window (missing, unparseable, not start-before-end) makes the rule inert (FW-37, H18). |
-| Rule config | `start_date`/`end_date` (Y-m-d, required), `start_time`/`end_time` (`HH:MM`, optional), `actions` (`slot` before/during/after, `term` single), `filter_taxonomies`, `filter_terms`, `post_types: ['mc_item']`. |
+| Rule config | `start_source`/`end_source` (typed/acf/meta/none); typed: `start_date`/`end_date` (Y-m-d, required), `start_time`/`end_time` (`HH:MM`, optional); acf: `start_acf_field`/`end_acf_field` (`post_type:name:field_key`); meta: `start_meta`/`end_meta`; `actions` (`slot` before/during/after, `term` single), `filter_taxonomies`, `filter_terms`, `post_types: ['mc_item']`. |
 | Rules to seed | 3 (in-range / past / future), each one `during` action. |
 | Mutates | On a pass: adds the active phase's terms and removes the rule's other terms, whoever applied them (no provenance). The taxonomy/term filter and post type/status gate removal as well as apply (FW-37). |
-| Scenarios | Save before/during/after → exactly that phase's term; hand-added other phase term removed; post outside the filter untouched; Apply page gives the same result (`sweep-fw3-temporal.php`). |
+| Scenarios | Save before/during/after → exactly that phase's term; hand-added other phase term removed; post outside the filter untouched; ACF date-picker boundary tags each post by its own date, a post without the field or with it empty is untouched; Apply page gives the same result (`sweep-fw3-temporal.php`). |
 | Shared reuse | None. |
 
 ## 7. title_slug_from_pattern — TitleSlugFromPatternHandler

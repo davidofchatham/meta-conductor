@@ -51,9 +51,10 @@ final class TermsFromDateWindowRules extends RuleType {
      * Date-first — the window is the most salient part of a manually
      * configured date rule — then a sentence:
      *   {start}–{end}: Apply {terms} to {scope}{ with {filter}}
-     *   - each boundary is its date, then its time when one is set; the two
-     *     joined by an en dash, no surrounding spaces. A boundary whose source
-     *     is none leaves its side of the dash empty.
+     *   - a typed boundary is its date, then its time when one is set; a field
+     *     boundary is its field or meta key name. The two are joined by an en
+     *     dash, no surrounding spaces. A boundary whose source is none leaves
+     *     its side of the dash empty.
      *   - terms = the action terms in action order, each named once.
      *   - scope = "posts" (all types) or the post-type labels (when restricted).
      *   - filter clause only when set: specific terms → "with {Term, …}";
@@ -62,9 +63,12 @@ final class TermsFromDateWindowRules extends RuleType {
      *        "2026-05-26–2026-05-27: Apply … to Pages with Breakers: Term A"
      */
     public function row_title(array $row): string {
-        $boundary = static fn(string $side): string => ($row[$side . '_source'] ?? '') === 'none'
-            ? ''
-            : trim((string) ($row[$side . '_date'] ?? '') . ' ' . (string) ($row[$side . '_time'] ?? ''));
+        $canonical = TermsFromDateWindowHandler::canonical($row);
+        $boundary  = static fn(string $side): string => match (true) {
+            $canonical[$side]['source'] === 'none' => '',
+            in_array($canonical[$side]['source'], TermsFromDateWindowHandler::FIELD_SOURCES, true) => $canonical[$side]['field'],
+            default => trim((string) $canonical[$side]['date'] . ' ' . (string) $canonical[$side]['time']),
+        };
         $start = $boundary('start');
         $end   = $boundary('end');
         $terms = implode(', ', array_filter(array_map([Labels::class, 'term_label'], self::action_terms($row))));
@@ -167,12 +171,37 @@ final class TermsFromDateWindowRules extends RuleType {
             'args'    => [
                 'options' => [
                     'typed' => __('Typed on this rule', 'meta-conductor'),
+                    'acf'   => __('ACF date field on each post', 'meta-conductor'),
+                    'meta'  => __('Meta key on each post', 'meta-conductor'),
                     'none'  => __('None', 'meta-conductor'),
                 ],
             ],
         ];
-        // "Not none" rather than "typed": a row stored without a source is typed.
-        $typed = static fn(string $side): array => [$side . '_source' => ConfigHelpers::not('none')];
+        // By exclusion rather than "typed": a row stored without a source is typed.
+        $typed = static fn(string $side): array => [$side . '_source' => ConfigHelpers::not('none', ...TermsFromDateWindowHandler::FIELD_SOURCES)];
+        $acf   = static fn(string $side, string $label): array => [
+            'id'          => $side . '_acf_field',
+            'group'       => 'tail',
+            'type'        => 'select',
+            'label'       => $label,
+            'description' => __('A date picker covers the whole day. A date-time picker is an exact moment, midnight included. Only top-level fields are listed.', 'meta-conductor'),
+            'default'     => '',
+            'required'    => true,
+            'columns'     => 12,
+            'when'        => [$side . '_source' => 'acf'],
+            'args'        => ['options' => ConfigHelpers::acf_date_field_options()],
+        ];
+        $meta  = static fn(string $side, string $label): array => [
+            'id'          => $side . '_meta',
+            'group'       => 'tail',
+            'type'        => 'text',
+            'label'       => $label,
+            'description' => __('Reads YYYYMMDD, YYYY-MM-DD or DD/MM/YYYY as a whole day, and YYYY-MM-DD with a time, or a Unix timestamp, as an exact moment. Any other value counts as empty.', 'meta-conductor'),
+            'default'     => '',
+            'required'    => true,
+            'columns'     => 12,
+            'when'        => [$side . '_source' => 'meta'],
+        ];
         $date  = static fn(string $side, string $label): array => [
             'id'       => $side . '_date',
             'group'    => 'tail',
@@ -218,13 +247,17 @@ final class TermsFromDateWindowRules extends RuleType {
                     'options'  => ConfigHelpers::all_term_options(),
                 ],
             ],
-            $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A typed date left empty or invalid, or a start that is not before its end, makes the rule do nothing. So does setting both to None.', 'meta-conductor')),
+            $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A typed date left empty or invalid, or a typed start that is not before its typed end, makes the rule do nothing. So does setting both to None. A rule that reads a field only touches posts that have at least one of its fields, and leaves a post as it is when its dates are all empty or unreadable, or its start is not before its end.', 'meta-conductor')),
             $source('start_source', __('Start', 'meta-conductor')),
             $date('start', __('Start date', 'meta-conductor')),
             $time('start', __('Start time (optional)', 'meta-conductor')),
+            $acf('start', __('Start field', 'meta-conductor')),
+            $meta('start', __('Start meta key', 'meta-conductor')),
             $source('end_source', __('End', 'meta-conductor')),
             $date('end', __('End date', 'meta-conductor')),
             $time('end', __('End time (optional)', 'meta-conductor')),
+            $acf('end', __('End field', 'meta-conductor')),
+            $meta('end', __('End meta key', 'meta-conductor')),
             [
                 'id'          => 'missing_boundary',
                 'group'       => 'tail',

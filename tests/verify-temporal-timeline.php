@@ -12,7 +12,10 @@
  * missing, is not a real Y-m-d, a time that is not a real HH:MM, or a start
  * that does not come before the end.
  *
- * Run:  php tests/verify-temporal-timeline.php
+ * Also runs the shared date-and-time rules' vectors (version 2), vendored in
+ * tests/fixtures, with MC's deliberate divergences listed by row id.
+ *
+ * Run: php tests/verify-temporal-timeline.php
  *
  * @package Meta_Conductor
  */
@@ -53,9 +56,9 @@ $fail  = 0;
 $total = 0;
 
 /** Compare one row at one site-time instant against literal [phase, wanted, remove], or null for inert. */
-$case = function (string $label, array $row, string $now, ?array $want) use (&$fail, &$total, $tz): void {
+$case = function (string $label, array $row, string $now, ?array $want, array $values = []) use (&$fail, &$total, $tz): void {
     $total++;
-    $got = H::evaluate(H::canonical($row), new DateTimeImmutable($now, $tz), $tz);
+    $got = H::evaluate(H::canonical($row), new DateTimeImmutable($now, $tz), $tz, $values);
     if ($got !== null) {
         $got = [$got['phase'], $got['wanted'], $got['remove']];
     }
@@ -212,6 +215,145 @@ foreach ([
     'empty date on the one side' => ['end_source' => 'none'] + h18_row('', '', '2026-12-15', ''),
 ] as $label => $row) {
     $case("inert: $label", $row, '2026-12-10 12:00:00', null);
+}
+
+// --- Field boundaries: read per post; the field's type decides. -------------
+// The ACF reference is stored whole, as `post_type:field_name:field_key`.
+$acf_row = [
+    'start_source'    => 'acf',
+    'start_acf_field' => 'event:event_start:field_aaa',
+    'end_source'      => 'acf',
+    'end_acf_field'   => 'event:event_end:field_bbb',
+] + h18_row('', '', '', '');
+$read = static fn($value, ?string $type): array => ['value' => $value, 'type' => $type];
+
+$refs = H::canonical($acf_row);
+$total++;
+$got = [$refs['start']['field'], $refs['start']['field_key'], $refs['end']['field'], $refs['end']['field_key']];
+if ($got !== ['event_start', 'field_aaa', 'event_end', 'field_bbb']) {
+    $fail++;
+    echo 'FAIL  adapter splits the ACF reference: got ' . json_encode($got) . "\n";
+}
+$total++;
+if (H::canonical(['start_source' => 'meta', 'start_meta' => ' _when '] + $acf_row)['start']['field'] !== '_when') {
+    $fail++;
+    echo "FAIL  adapter reads the trimmed meta key\n";
+}
+foreach (['date_picker' => 'date', 'date_time_picker' => 'datetime', 'text' => null] as $acf_type => $declared) {
+    $total++;
+    if ((H::ACF_TYPES[$acf_type] ?? null) !== $declared) {
+        $fail++;
+        echo "FAIL  ACF type $acf_type declares " . json_encode($declared) . "\n";
+    }
+}
+
+$pickers = ['start' => $read('20261210', 'date'), 'end' => $read('20261215', 'date')];
+$case('date picker: during from the first instant of the start day', $acf_row, '2026-12-10 00:00:00', $during, $pickers);
+$case('date picker: during the whole end day', $acf_row, '2026-12-15 23:59:59', $during, $pickers);
+$case('date picker: after once the end day is over', $acf_row, '2026-12-16 00:00:00', $after, $pickers);
+
+$midnight = ['start' => $read('2026-12-10 00:00:00', 'datetime'), 'end' => $read('2026-12-15 00:00:00', 'datetime')];
+$case('date-time picker at 00:00:00 is an instant: during just before it', $acf_row, '2026-12-14 23:59:59', $during, $midnight);
+$case('date-time picker at 00:00:00 is an instant: after at midnight, not a day later', $acf_row, '2026-12-15 00:00:00', $after, $midnight);
+
+// A plain meta key has no type, so the value's shape decides.
+$meta_row = ['start_source' => 'meta', 'start_meta' => 'when', 'end_source' => 'none'] + h18_row('', '', '', '');
+foreach (['20261210', '2026-12-10', '10/12/2026'] as $value) {
+    $case("meta shape: $value is the whole day", $meta_row, '2026-12-10 23:59:59', $during, ['start' => $read($value, null)]);
+}
+foreach (['2026-12-10 00:00:00', '2026-12-10T00:00'] as $value) {
+    $case("meta shape: $value is an instant", $meta_row, '2026-12-10 00:00:00', $after, ['start' => $read($value, null)]);
+}
+// 1796904000 is 2026-12-10 07:00 in New York.
+$case('meta shape: a timestamp is an instant, before it', $meta_row, '2026-12-10 06:59:59', $before, ['start' => $read('1796904000', null)]);
+$case('meta shape: a timestamp is an instant, after from it', $meta_row, '2026-12-10 07:00:00', $after, ['start' => $read(1796904000, null)]);
+$case('a declared date type wins over a time in the value', $meta_row, '2026-12-10 23:00:00', $during, ['start' => $read('2026-12-10 07:00:00', 'date')]);
+
+// Undated: no boundary resolves, so even a stale phase term stays (null = untouched).
+foreach ([
+    'nothing read'   => [],
+    'both missing'   => ['start' => $read(null, 'date'), 'end' => $read(null, 'date')],
+    'both empty'     => ['start' => $read('', 'date'), 'end' => $read('', 'datetime')],
+    'unparseable'    => ['start' => $read('not-a-date', 'date'), 'end' => $read('not-a-date', null)],
+    'not a scalar'   => ['start' => $read(['20261210'], 'date'), 'end' => $read(false, null)],
+    'impossible T'   => ['start' => $read('2026-02-30T10:00', 'datetime')],
+    'reversed pair'  => ['start' => $read('20261215', 'date'), 'end' => $read('20261210', 'date')],
+] as $label => $values) {
+    $case("undated, untouched: $label", $acf_row, '2026-12-12 12:00:00', null, $values);
+}
+
+// Empty sentinels and loose strings the date parser would accept are no date,
+// whatever type is declared.
+foreach (['0', '00000000', '0000-00-00', '0000-00-00 00:00:00', '2026', '20260230', '12/25/2026', 'today', 'December', 'a'] as $junk) {
+    foreach ([null, 'date', 'datetime'] as $declared) {
+        $case("undated, untouched: \"$junk\" as " . json_encode($declared), $meta_row, '2026-12-12 12:00:00', null, ['start' => $read($junk, $declared)]);
+    }
+}
+// 04:00 UTC on the 10th is the 9th at 23:00 in New York.
+$case('meta shape: a value carrying its own zone is that instant', $meta_row, '2026-12-09 23:00:00', $after, ['start' => $read('2026-12-10T04:00:00Z', null)]);
+
+// One field value present: the missing-boundary policy takes over.
+$start_only = ['start' => $read('20261210', 'date'), 'end' => $read('not-a-date', 'date')];
+$case('collapse: unparseable end leaves the start day', $acf_row, '2026-12-11 00:00:00', $after, $start_only);
+$case('derive: unparseable end comes from the duration', $derive($acf_row, 3, 'days'), '2026-12-12 12:00:00', $during, $start_only);
+$case('collapse: missing start runs the end alone', $acf_row, '2026-12-14 12:00:00', $before, ['end' => $read('20261215', 'date')]);
+
+// A typed boundary beside a field one stays configuration: malformed is inert.
+$mixed_source = ['end_source' => 'typed', 'end_date' => '2026-12-15'] + $acf_row;
+$case('field start, typed end', $mixed_source, '2026-12-12 12:00:00', $during, ['start' => $read('20261210', 'date')]);
+$case('field start missing, typed end runs alone', $mixed_source, '2026-12-15 12:00:00', $during, ['start' => $read('', 'date')]);
+$case('malformed typed end is inert whatever the field holds', ['end_date' => 'nope'] + $mixed_source, '2026-12-12 12:00:00', null, ['start' => $read('20261210', 'date')]);
+
+// --- Shared date-and-time rules, vectors version 2. -------------------------
+// Vendored byte for byte. Every row runs under *collapse*: a single value as a
+// lone start, a range as start and end.
+$vectors_file = __DIR__ . '/fixtures/phases.json';
+$shared_file  = dirname(__DIR__) . '/../../Shared/reference/vectors/phases.json';
+if (is_file($shared_file)) {
+    $total++;
+    if (file_get_contents($shared_file) !== file_get_contents($vectors_file)) {
+        $fail++;
+        echo "FAIL  vectors sync check: the vendored copy differs from the shared file\n";
+    }
+} else {
+    echo "SKIP  vectors sync check: the shared file is not present here\n";
+}
+
+// MC's deliberate divergences, by row id: the missing-boundary policy runs the
+// end alone where the shared rules say a range with no usable start is undated.
+$divergent = [
+    'undated-range-start-missing@20260615T120000Z',
+    'undated-range-start-empty@20260615T120000Z',
+    'undated-range-start-garbage@20260615T120000Z',
+];
+
+$vectors = json_decode((string) file_get_contents($vectors_file), true);
+$total++;
+if (($vectors['version'] ?? null) !== 2 || count($vectors['rows'] ?? []) < 80
+    || array_diff($divergent, array_column($vectors['rows'], 'id'))) {
+    $fail++;
+    echo "FAIL  vectors: expected version 2, its rows, and every listed divergence id\n";
+}
+foreach ($vectors['rows'] ?? [] as $v) {
+    $total++;
+    $range  = array_key_exists('end_value', $v);
+    $type   = H::ACF_TYPES[$v['field_type']];
+    $row    = [
+        'start_source' => 'acf',
+        'end_source'   => $range ? 'acf' : 'none',
+        'actions'      => h18_row('', '', '', '')['actions'],
+    ];
+    $zone = new DateTimeZone($v['timezone']);
+    $got  = H::evaluate(H::canonical($row), new DateTimeImmutable($v['now']), $zone, [
+        'start' => $read($v['value'], $type),
+        'end'   => $read($v['end_value'] ?? null, $type),
+    ]);
+    $wanted = $got === null ? 'undated' : array_search($got['wanted'], ['before' => [UPCOMING], 'during' => [ON_NOW], 'after' => [PAST]], true);
+    $listed = in_array($v['id'], $divergent, true);
+    if (($wanted === $v['phase']) === $listed) {
+        $fail++;
+        echo "FAIL  vector {$v['id']}: " . ($listed ? 'listed divergence now matches' : "expected {$v['phase']}, got " . json_encode($wanted)) . "\n";
+    }
 }
 
 if ($fail) {

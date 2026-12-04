@@ -1,13 +1,15 @@
 <?php
 /**
  * The temporal rule (stored type `terms_from_date_window`): a window typed on
- * the rule, and the terms a post holds before, during and after it.
+ * the rule or read from each post's fields, and the terms a post holds before,
+ * during and after it.
  *
  * @since 0.1.0
  */
 
 namespace BWS\MetaConductor\Handlers;
 
+use BWS\MetaConductor\Storage\OptionRuleStorage;
 use BWS\MetaConductor\Tokens\TokenEngine;
 
 // Prevent direct access
@@ -22,6 +24,12 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
 
     /** Fallback duration units. */
     public const UNITS = ['minutes', 'hours', 'days'];
+
+    /** Boundary sources read per post. */
+    public const FIELD_SOURCES = ['acf', 'meta'];
+
+    /** The ACF field types a boundary reads, and the value type each declares. */
+    public const ACF_TYPES = ['date_picker' => 'date', 'date_time_picker' => 'datetime'];
 
     /**
      * Pure applier: no hooks (#61). `TermDispatcher` owns the trigger union, so
@@ -42,7 +50,8 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * Post type, status and the taxonomy/term filter are a GATE on the whole
      * rule (FW-37, CONTEXT.md → Filter gate): a post outside it is neither
      * applied to nor removed from, so a post that leaves the filter keeps what
-     * it holds. An inert rule (see `evaluate()`) touches no post.
+     * it holds. A field boundary joins the gate (see `read_boundaries()`). An
+     * inert rule or an undated post (see `evaluate()`) is left untouched.
      *
      * Idempotent: a second run computes the end state the post already has. One
      * write per taxonomy, so no half-reconciled term set is ever observable.
@@ -52,7 +61,12 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         if (!$this->should_process_post($post_id, $rule) || !$this->post_matches_filter($post_id, $rule)) {
             return false;
         }
-        $timeline = self::evaluate(self::canonical($rule), current_datetime(), wp_timezone());
+        $canonical = self::canonical($rule);
+        $values    = $this->read_boundaries($post_id, $canonical);
+        if ($values === null) {
+            return false;
+        }
+        $timeline = self::evaluate($canonical, current_datetime(), wp_timezone(), $values);
         if (!$timeline) {
             return false;
         }
@@ -88,15 +102,59 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     }
 
     /**
+     * The raw stored value and declared type of each field boundary on a post.
+     *
+     * A rule with field boundaries considers only posts holding at least one of
+     * their keys; one key is enough, so the missing-boundary policy can cover
+     * the other. Null when the post is outside that gate, or when a boundary
+     * names no key or an ACF field that does not resolve (ACF off, field
+     * deleted, or no longer a date type): half a rule must not retag posts
+     * from the other half.
+     *
+     * @param array $rule `canonical()` output.
+     * @return array<string,array{value:mixed,type:?string}>|null Keyed by side;
+     *         a side whose key the post lacks has no entry.
+     */
+    private function read_boundaries(int $post_id, array $rule): ?array {
+        $values = [];
+        $field_sides = 0;
+        foreach (['start', 'end'] as $side) {
+            ['source' => $source, 'field' => $name, 'field_key' => $key] = $rule[$side];
+            if (!in_array($source, self::FIELD_SOURCES, true)) {
+                continue;
+            }
+            $type = null;
+            if ($source === 'acf') {
+                $field = $key !== '' && function_exists('acf_get_field') ? acf_get_field($key) : false;
+                $type = is_array($field) ? (self::ACF_TYPES[$field['type'] ?? ''] ?? null) : null;
+                if ($type === null) {
+                    return null;
+                }
+                $name = (string) ($field['name'] ?? '');
+            }
+            if ($name === '') {
+                return null;
+            }
+            $field_sides++;
+            if (metadata_exists('post', $post_id, $name)) {
+                $values[$side] = ['value' => get_post_meta($post_id, $name, true), 'type' => $type];
+            }
+        }
+        return $field_sides && !$values ? null : $values;
+    }
+
+    /**
      * Read adapter: a stored row as the canonical rule `evaluate()` takes.
      *
      * An absent boundary source is `typed`, an absent missing-boundary policy
-     * is collapse. Each action's `slot` becomes `{phase, interval}`; a null
+     * is collapse. A field boundary names its meta key in `field`; an ACF one
+     * also carries `field_key`, split from the whole stored reference.
+     * Each action's `slot` becomes `{phase, interval}`; a null
      * interval is the whole phase. An action with no term, or a slot not known
      * here, is dropped: Wireframe applies no `required` check to nested rows,
      * so unfinished ones are stored.
      *
-     * @return array{start:array{source:mixed,date:mixed,time:mixed},end:array{source:mixed,date:mixed,time:mixed},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:null,term:int}>}
+     * @return array{start:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},end:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:null,term:int}>}
      */
     public static function canonical(array $row): array {
         $actions = [];
@@ -110,11 +168,22 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
             }
         }
 
-        $boundary = static fn(string $side): array => [
-            'source' => ($row[$side . '_source'] ?? '') ?: 'typed',
-            'date'   => $row[$side . '_date'] ?? '',
-            'time'   => $row[$side . '_time'] ?? '',
-        ];
+        $boundary = static function (string $side) use ($row): array {
+            $source = ($row[$side . '_source'] ?? '') ?: 'typed';
+            $field  = $key = '';
+            if ($source === 'acf') {
+                [, $field, $key] = OptionRuleStorage::split_acf_field_value((string) ($row[$side . '_acf_field'] ?? ''));
+            } elseif ($source === 'meta') {
+                $field = trim((string) ($row[$side . '_meta'] ?? ''));
+            }
+            return [
+                'source'    => $source,
+                'date'      => $row[$side . '_date'] ?? '',
+                'time'      => $row[$side . '_time'] ?? '',
+                'field'     => $field,
+                'field_key' => $key,
+            ];
+        };
 
         return [
             'start'    => $boundary('start'),
@@ -133,19 +202,24 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * is already in the later phase. A term any active action applies is wanted
      * once; the rest of the space is removed.
      *
-     * A boundary whose source is `none` is missing: see `range()` for what the
-     * missing-boundary policy makes of the other one.
+     * A boundary is missing when its source is `none`, or it is read from a
+     * field and the post's value is absent or unparseable: see `range()` for
+     * what the missing-boundary policy makes of the other one.
      *
-     * Null when there is no timeline, which leaves every post untouched: both
-     * boundaries missing, or a malformed window, which makes the rule INERT
-     * (FW-37). The boundaries are rule configuration, so an authoring slip must
-     * not strip terms.
+     * Null when there is no timeline, which leaves the post untouched: both
+     * boundaries missing (undated), field values whose start does not come
+     * before the end, or a malformed typed window, which makes the rule INERT
+     * (FW-37). Typed boundaries are rule configuration, so an authoring slip
+     * must not strip terms.
      *
-     * @param array $rule `canonical()` output.
+     * @param array $rule   `canonical()` output.
+     * @param array $values The post's field values by side, each
+     *                      `{value: raw, type: 'date'|'datetime'|null}`; a null
+     *                      type reads the value's shape (see `field_span()`).
      * @return array{phase:string,wanted:int[],remove:int[]}|null
      */
-    public static function evaluate(array $rule, \DateTimeInterface $now, \DateTimeZone $tz): ?array {
-        $range = self::range($rule, $tz);
+    public static function evaluate(array $rule, \DateTimeInterface $now, \DateTimeZone $tz, array $values = []): ?array {
+        $range = self::range($rule, $values, $tz);
         if (!$range) {
             return null;
         }
@@ -175,17 +249,23 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * alone, over its own span: a date covers that day, and an instant gives an
      * empty range, so only before and after exist.
      *
-     * Null: both missing; a present boundary that is not typed, or not a real
+     * Null: both missing; an unknown source; a typed boundary that is not a real
      * date / `HH:MM`; two boundaries whose start does not come before the end;
      * or *derive* needing a fallback duration that is not a positive whole
      * number of a known unit.
      *
      * @return \DateTimeImmutable[]|null
      */
-    private static function range(array $rule, \DateTimeZone $tz): ?array {
+    private static function range(array $rule, array $values, \DateTimeZone $tz): ?array {
         $spans = [];
         foreach (['start', 'end'] as $side) {
-            if ($rule[$side]['source'] !== 'none') {
+            $source = $rule[$side]['source'];
+            if (in_array($source, self::FIELD_SOURCES, true)) {
+                $span = self::field_span($values[$side] ?? [], $tz);
+                if ($span) {
+                    $spans[$side] = $span;
+                }
+            } elseif ($source !== 'none') {
                 $spans[$side] = self::span($rule[$side], $tz);
                 if (!$spans[$side]) {
                     return null;
@@ -231,6 +311,61 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
             return null;
         }
         return [$instant, $time === '' ? $instant->modify('tomorrow') : $instant];
+    }
+
+    /**
+     * What a post's field value covers, as `span()` does for a typed one; null
+     * when there is no usable value.
+     *
+     * Only a value `value_shape()` knows is read. The declared type then decides
+     * date-only or instant, so a date-time at `00:00:00` is midnight; only an
+     * undeclared value (a plain meta key) goes by its shape.
+     *
+     * @param array $read `{value, type}`, or empty when the post lacks the key.
+     * @return \DateTimeImmutable[]|null
+     */
+    private static function field_span(array $read, \DateTimeZone $tz): ?array {
+        $raw = $read['value'] ?? null;
+        if (!is_string($raw) && !is_int($raw)) {
+            return null;
+        }
+        $raw     = trim((string) $raw);
+        $shape   = self::value_shape($raw);
+        $instant = $shape ? TokenEngine::parse_date($raw, $tz) : null;
+        if (!$instant) {
+            return null;
+        }
+        if (($read['type'] ?? $shape) !== 'date') {
+            return [$instant, $instant];
+        }
+        $day = $instant->setTime(0, 0);
+        return [$day, $day->modify('tomorrow')];
+    }
+
+    /**
+     * Whether a stored field value is a date, a date-time, or neither (null).
+     *
+     * An allowlist in front of `parse_date()`, whose looser fallbacks read "0",
+     * "0000-00-00", "2026" or "today" as real dates and would retag a post that
+     * has none. Dates: `Ymd`, `Y-m-d`, `d/m/Y`. Date-times: `Y-m-d` then a clock
+     * time (optionally zoned), or a 9 to 10 digit Unix timestamp.
+     */
+    private static function value_shape(string $raw): ?string {
+        if (preg_match('/^[1-9]\d{8,9}$/D', $raw)) {
+            return 'datetime';
+        }
+        if (preg_match('/^(\d{4})(\d\d)(\d\d)$/D', $raw, $m)
+            || preg_match('/^(\d{4})-(\d\d)-(\d\d)([ T]\d\d:\d\d(?::\d\d)?(?:Z|[+-]\d\d:?\d\d)?)?$/D', $raw, $m)) {
+            [$year, $month, $day] = [$m[1], $m[2], $m[3]];
+        } elseif (preg_match('#^(\d\d?)/(\d\d?)/(\d{4})$#D', $raw, $m)) {
+            [$day, $month, $year] = [$m[1], $m[2], $m[3]];
+        } else {
+            return null;
+        }
+        if (!checkdate((int) $month, (int) $day, (int) $year)) {
+            return null;
+        }
+        return isset($m[4]) ? 'datetime' : 'date';
     }
 
     /**

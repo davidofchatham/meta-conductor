@@ -1,6 +1,6 @@
 <?php
 /**
- * mc-rules — FW-3 behavior sweep: the temporal rule with a typed window.
+ * mc-rules — FW-3 behavior sweep: the temporal rule.
  *
  *   phases   A save before, during and after the window leaves exactly that
  *            phase's term. A hand-added other phase term is removed, a term
@@ -8,6 +8,8 @@
  *            left alone.
  *   times    Boundaries with a time switch at that time on today's date.
  *   lone     A rule with only a start date, alone and with a derived end.
+ *   fields   A start read from an ACF date picker: each post tags by its own
+ *            date; a post without the field, or with it empty, is untouched.
  *   apply    The Apply page's batch reconciles existing posts the same way.
  *   unswept  The type is off the shared daily cron.
  *
@@ -19,6 +21,7 @@
  *   wp eval-file .../sweep-fw3-temporal.php phases
  *   wp eval-file .../sweep-fw3-temporal.php times
  *   wp eval-file .../sweep-fw3-temporal.php lone
+ *   wp eval-file .../sweep-fw3-temporal.php fields
  *   wp eval-file .../sweep-fw3-temporal.php apply
  *   wp eval-file .../sweep-fw3-temporal.php unswept
  *   wp eval-file .../sweep-fw3-temporal.php restore
@@ -172,6 +175,55 @@ switch ( $step ) {
 		mc_assert( 'derive a week from that start: On now', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
 		break;
 
+	case 'fields':
+		$a = mc_pid( 'item-solo-a' );
+		$b = mc_pid( 'item-solo-b' );
+
+		// No format rules: the seeded title/slug rule reads this field and would
+		// rename the subjects.
+		mc_write_ordered_rules( array(), OptionRuleStorage::KIND_FORMAT );
+		mc3_stage( $a, array( 'topic-coastal' ) );
+		mc3_stage( $b, array( 'topic-coastal' ) );
+
+		$rule = array_merge(
+			mc3_rule( 'now', 'now' ),
+			array(
+				'start_source'    => 'acf',
+				'start_acf_field' => 'mc_item:mc_event_date:field_mc_event_date',
+				'start_date'      => '',
+				'end_source'      => 'none',
+				'end_date'        => '',
+			)
+		);
+		$date = static function ( $offset ) {
+			return current_datetime()->modify( $offset )->format( 'Ymd' );
+		};
+
+		mc3_author( array( $rule ) );
+		update_field( 'field_mc_event_date', $date( '-3 days' ), $a );
+		update_field( 'field_mc_event_date', $date( '+3 days' ), $b );
+		mc3_save( $a );
+		mc3_save( $b );
+		mc_assert( 'ACF date three days ago: Past', mc3_slugs( $a ), array( 'archived', 'coastal' ) );
+		mc_assert( 'ACF date in three days: Upcoming', mc3_slugs( $b ), array( 'coastal', 'featured' ) );
+
+		update_field( 'field_mc_event_date', $date( 'now' ), $a );
+		mc3_save( $a );
+		mc_assert( 'ACF date today: On now', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+
+		update_field( 'field_mc_event_date', '', $a );
+		mc3_save( $a );
+		mc_assert( 'field emptied: the stale term stays', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+
+		delete_post_meta( $b, 'mc_event_date' );
+		delete_post_meta( $b, '_mc_event_date' );
+		wp_set_object_terms( $b, array( mc_tid( 'topic-coastal' ), mc_tid( 'topic-archived' ) ), 'mc_topic' );
+		// A typed end keeps the rule dated, so only the missing key protects b.
+		mc3_author( array( array_merge( $rule, array( 'end_source' => 'typed', 'end_date' => current_datetime()->modify( '+9 days' )->format( 'Y-m-d' ) ) ) ) );
+		mc3_save( $b );
+		mc_assert( 'no field on the post: untouched', mc3_slugs( $b ), array( 'archived', 'coastal' ) );
+		break;
+
 	case 'apply':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -205,6 +257,10 @@ switch ( $step ) {
 		mc3_dispatcher()->drain();
 		mc_reset_subject( $a );
 		mc_reset_subject( $b );
+		foreach ( array( $a, $b ) as $id ) {
+			delete_post_meta( $id, 'mc_event_date' );
+			delete_post_meta( $id, '_mc_event_date' );
+		}
 		mc3_dispatcher()->drain();
 		mc_restore( array( $a, $b ) );
 
@@ -212,5 +268,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | apply | unswept | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | fields | apply | unswept | restore." );
 }

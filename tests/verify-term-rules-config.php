@@ -256,9 +256,9 @@ foreach ($subfields as $s) {
             }
             $has_type_clause = true;
             $gate_covers     = array_merge($gate_covers, $c['value']);
-        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_equals'
-            // The temporal rule's date and time hide only when their source is none (FW-3).
-            && in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && ($c['value'] ?? null) === 'none') {
+        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_in'
+            // The temporal rule's date and time show unless their source is none or a field (FW-3).
+            && in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && ($c['value'] ?? null) === ['none', 'acf', 'meta']) {
             continue;
         } elseif (!is_array($c)
             || ($c['operator'] ?? '') !== 'equals'
@@ -269,6 +269,8 @@ foreach ($subfields as $s) {
                 || (in_array($c['field'] ?? '', ['source_field', 'copy_target'], true) && ($c['value'] ?? null) === '@meta')
                 // The trigger rule's two pickers show for their own Trigger choice (FW-22).
                 || (($c['field'] ?? '') === 'trigger_type' && in_array($c['value'] ?? null, ['term', 'taxonomy'], true))
+                // Its field boundaries each show for their own source.
+                || (in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && in_array($c['value'] ?? null, ['acf', 'meta'], true))
                 // The temporal rule's fallback duration shows only under derive.
                 || (($c['field'] ?? '') === 'missing_boundary' && ($c['value'] ?? null) === 'derive')
             )) {
@@ -432,7 +434,8 @@ $check('the row reads identity, subject, source, effect, claim, then limits',
         'conflict_handling', 'limits_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms', 'row_title']));
 $check('the date window reads Source, When, Effect',
     $in_order(['source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
-        'when_heading', 'start_source', 'start_date', 'start_time', 'end_source', 'end_date', 'end_time',
+        'when_heading', 'start_source', 'start_date', 'start_time', 'start_acf_field', 'start_meta',
+        'end_source', 'end_date', 'end_time', 'end_acf_field', 'end_meta',
         'missing_boundary', 'fallback_amount', 'fallback_unit', 'effect_heading', 'actions', 'row_title']));
 
 // --- The nested `actions` repeater (FW-3). ----------------------------------
@@ -547,6 +550,12 @@ $expected_visible = [
     'terms_from_date_window/no-start+collapse' => array_merge($window_frame, [
         'end_date', 'end_time',
     ]),
+    'terms_from_date_window/acf+meta' => array_merge($window_frame, [
+        'start_acf_field', 'end_meta',
+    ]),
+    'terms_from_date_window/meta+acf' => array_merge($window_frame, [
+        'start_meta', 'end_acf_field',
+    ]),
     'terms_from_term_hierarchy' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_taxonomy_note',
         'post_types', 'post_status',
@@ -595,6 +604,8 @@ foreach ($TYPES as $type) {
         $scenarios["$type/typed+collapse"]    = [$type, ['start_source' => 'typed', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
         $scenarios["$type/no-end+derive"]     = [$type, ['start_source' => 'typed', 'end_source' => 'none', 'missing_boundary' => 'derive']];
         $scenarios["$type/no-start+collapse"] = [$type, ['start_source' => 'none', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
+        $scenarios["$type/acf+meta"]          = [$type, ['start_source' => 'acf', 'end_source' => 'meta']];
+        $scenarios["$type/meta+acf"]          = [$type, ['start_source' => 'meta', 'end_source' => 'acf']];
     }
 }
 

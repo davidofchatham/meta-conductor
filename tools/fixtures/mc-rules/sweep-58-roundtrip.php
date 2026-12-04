@@ -239,5 +239,16 @@ foreach (['start_source', 'start_date', 'start_time', 'end_source', 'missing_bou
 }
 $note('lone probe drops the hidden end date', !isset($out['end_date']) && !isset($out['end_time']));
 
+// Field boundaries (FW-3 05): the ACF reference round-trips whole, and the
+// hidden typed inputs drop.
+$fields = ['start_source' => 'acf', 'start_acf_field' => 'mc_item:mc_event_date:field_mc_event_date',
+           'end_source' => 'meta', 'end_meta' => '_mc_end'] + $probe;
+$out = RepeaterField::sanitize([$fields], $field['args'])[0] ?? [];
+foreach (['start_source', 'start_acf_field', 'end_source', 'end_meta'] as $key) {
+    $note("field probe '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') === $fields[$key]);
+}
+$note('field probe drops the hidden typed inputs',
+    !isset($out['start_date']) && !isset($out['start_time']) && !isset($out['end_date']) && !isset($out['end_time']));
+
 echo $fail ? "\nSWEEP-58 FAIL: " . count($fail) . " failed\n" : "\nSWEEP-58 OK\n";
 exit($fail ? 1 : 0);

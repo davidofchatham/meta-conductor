@@ -11,6 +11,7 @@
 
 namespace BWS\MetaConductor\Admin\Config;
 
+use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler;
 use BWS\MetaConductor\Relationships\AcfRelationship;
 use BWS\MetaConductor\RuleTypes\FieldFromPatternRules;
 use BWS\MetaConductor\RuleTypes\Registry;
@@ -144,18 +145,18 @@ class ConfigHelpers {
     }
 
     /**
-     * A `when` value meaning "the sibling field is anything but this", so a row
+     * A `when` value meaning "the sibling field is none of these", so a row
      * that stores no value for that field still shows the control.
      *
-     * @return array{not:string}
+     * @return array{not:string[]}
      */
-    public static function not(string $value): array {
-        return ['not' => $value];
+    public static function not(string ...$values): array {
+        return ['not' => $values];
     }
 
     /**
      * `type_gate()` plus an optional second dimension: a `[field => value, …]`
-     * map, every pair of which must hold (`equals`; `not_equals` for a `not()`
+     * map, every pair of which must hold (`equals`; `not_in` for a `not()`
      * value; or `is_not_empty` when the value is `NOT_EMPTY`, for a control that
      * only means something once a sibling text field holds a value). A type with several
      * relationships gates a control on `relationship` this way, so no
@@ -178,7 +179,7 @@ class ConfigHelpers {
         foreach ($when as $field => $value) {
             $rules[] = match (true) {
                 $value === self::NOT_EMPTY => ['field' => (string) $field, 'operator' => 'is_not_empty'],
-                is_array($value)           => ['field' => (string) $field, 'operator' => 'not_equals', 'value' => $value['not']],
+                is_array($value)           => ['field' => (string) $field, 'operator' => 'not_in', 'value' => $value['not']],
                 default                    => ['field' => (string) $field, 'operator' => 'equals', 'value' => $value],
             };
         }
@@ -753,33 +754,48 @@ class ConfigHelpers {
      * Stored value is the bare ACF field name; the sibling post_type
      * subfield disambiguates at runtime.
      *
-     * Returns empty array when ACF is unavailable.
+     * With ACF unavailable, only the stored values (see `stored_acf_field_options()`).
      */
     public static function acf_relationship_field_options(string $placeholder = ''): array {
+        return self::acf_reference_options(['relationship', 'post_object'], ['acf_field_name', 'reverse_acf_field_name'], $placeholder);
+    }
+
+    /** ACF date and date-time fields, for a boundary read per post. Same values as above. */
+    public static function acf_date_field_options(): array {
+        return self::acf_reference_options(array_keys(TermsFromDateWindowHandler::ACF_TYPES), ['start_acf_field', 'end_acf_field']);
+    }
+
+    /**
+     * One ACF-reference select: the top-level fields of the given types.
+     *
+     * @param string[] $field_types ACF field types offered.
+     * @param string[] $row_keys    Subfield ids storing such a value, for ACF off.
+     */
+    private static function acf_reference_options(array $field_types, array $row_keys, string $placeholder = ''): array {
         // Cache the field map WITHOUT the placeholder row, so callers that pass
         // different placeholders (e.g. the reverse-field "— None / auto —") each
         // get their own first option instead of the first caller's cached one.
-        static $fields_cache = null;
+        static $cache = [];
+        $id = implode(',', $field_types);
 
         $placeholder_row = ['' => $placeholder ?: __('— Select ACF field —', 'meta-conductor')];
 
-        if ($fields_cache !== null) {
-            return $placeholder_row + $fields_cache;
+        if (isset($cache[$id])) {
+            return $placeholder_row + $cache[$id];
         }
 
-        // Do NOT set $fields_cache before confirming ACF is loaded: if this runs
+        // Do NOT set the cache before confirming ACF is loaded: if this runs
         // on an early hook (before ACF registers its functions), setting the
         // cache to [] would make it non-null and PERMANENTLY return only the
         // placeholder for the rest of the request — even after ACF loads.
         // (PR#24 round 6 #2)
         if (!function_exists('acf_get_field_groups') || !function_exists('acf_get_fields')) {
-            return $placeholder_row + self::stored_acf_field_options();
+            return $placeholder_row + self::stored_acf_field_options($row_keys);
         }
 
-        $fields_cache = [];
+        $options = [];
 
-        $post_types  = get_post_types(['public' => true], 'objects');
-        $field_types = ['relationship', 'post_object'];
+        $post_types = get_post_types(['public' => true], 'objects');
 
         foreach ($post_types as $post_type) {
             $groups = acf_get_field_groups(['post_type' => $post_type->name]);
@@ -817,12 +833,14 @@ class ConfigHelpers {
                     $label       = sprintf('%s: %s (%s)', $post_type->label, $field_label, $field['name'])
                         . ($group_title !== '' ? ' — ' . $group_title : '');
 
-                    $fields_cache[$option_key] = $label;
+                    $options[$option_key] = $label;
                 }
             }
         }
 
-        return $placeholder_row + $fields_cache;
+        $cache[$id] = $options;
+
+        return $placeholder_row + $options;
     }
 
     /**
@@ -832,9 +850,10 @@ class ConfigHelpers {
      * the author sees the raw value, the rule runs nothing, and the next save
      * writes the same value back.
      *
+     * @param string[] $row_keys Subfield ids to collect.
      * @return array<string,string> stored combined value => label.
      */
-    private static function stored_acf_field_options(): array {
+    private static function stored_acf_field_options(array $row_keys): array {
         // Raw on purpose (not don't 1's `get_rules()`): the select's option keys are
         // the COMBINED values, and the projection would split them.
         $stored = get_option(OptionRuleStorage::OPTION_NAME, []);
@@ -843,7 +862,7 @@ class ConfigHelpers {
         // Both kinds: the term list's ACF rows and *Set a field from a related post*.
         foreach ([OptionRuleStorage::KIND_TERM, OptionRuleStorage::KIND_FORMAT] as $kind) {
             foreach ((array) (is_array($stored) ? ($stored[$kind] ?? []) : []) as $row) {
-                foreach (['acf_field_name', 'reverse_acf_field_name'] as $key) {
+                foreach ($row_keys as $key) {
                     $value = is_array($row) ? (string) ($row[$key] ?? '') : '';
                     if ($value !== '') {
                         /* translators: %s: the stored ACF field value */

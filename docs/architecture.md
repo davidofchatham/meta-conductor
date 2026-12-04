@@ -727,6 +727,8 @@ The identity therefore travels in the stored value, which is also the select's o
 
 Three lookups consume it — the bidirectional partner resolution, the target-post-type eligibility pre-filter, and the row-title label — all through `$key ?: $name`. A legacy two-part value parses to an empty key and resolves by name: pre-#25 behavior, never worse. The 0.9.x one-shot backfilled keys where the name resolved to exactly one field and **left an ambiguous name alone** rather than guessing at a field the author never chose; those rows keep working by name until re-picked, which the group-titled option labels make possible. The backfill itself was deleted after 0.9.x, the two-part parser was not.
 
+The temporal rule's boundary fields are the exception to `$key ?: $name`: they have no two-part rows, and the field's type decides how its value reads, so a key that no longer resolves to a date field makes the rule do nothing rather than falling back to the name.
+
 ## Effect-kind rule lists
 
 Rules are stored as **two ordered lists** — `term_rules` (the Auto-Set & Restrict list: six term types and the field copy) and `format_rules` (the Format & Transform list: title/slug and the Computed field rule) — each row carrying its own `type`, with order being array position. It is the shape the dispatcher iterates and, since **#66**, the only shape storage holds.
