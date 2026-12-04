@@ -78,17 +78,17 @@ Blocked by: —  •  Interacts with: FW-61 (closed)
 
 Evolve the binary Date Window rule (in-window → apply, out → remove, fixed date-only window typed on the rule) into one rule expressing before/during/after auto-tagging across a datetime window, with boundaries readable from per-post ACF/meta fields — including a single combined `datetime` value as Pie Calendar stores — plus "trigger X time before/after a date". Ships a **Pie Calendar source preset** (start/end/all-day meta keys pre-filled) and honors an **all-day boolean field** as a boundary-time override.
 
-Detail home: `.scratch/plans/temporal-rule.md` (scoping + open questions). Domain vocab: [CONTEXT.md](../CONTEXT.md).
+Detail home: `.scratch/temporal-rule/spec.md` (spec, 2026-12-04); `.scratch/plans/temporal-rule.md` (scoping decisions and rejected options). Domain vocab: [CONTEXT.md](../CONTEXT.md).
 
-Model decision: build the storage shape and handler as the **general** model, not a fixed before/during/after machine. A rule holds optional **boundaries** and a list of **actions**, each an `{interval, overlap, applied term}` scoped to a **phase**, with per-boundary **offsets** and **fallback durations**. The 0.x UI generates only a constrained subset (fixed phase slots plus about-to-start / just-started / about-to-end / just-ended presets); a later release exposes a free action builder writing the same `actions[]`. The storage shape is the hard-to-change contract, so the builder then needs no migration; the cost is handler complexity (within-phase stack/replace, phase reconciliation) the shipped UI does not exercise. Storage stays Options (canonical-shape adapter, no dot-notation). Two such rules naming one term over overlapping post types may fight, which is a collision (architecture.md invariant 19). **Rejected:** a fixed 3-state model with migration later (migrating live user data is the expensive, error-prone path); deferring about-to-start/end to the post-1.0 builder (drops a feature wanted now); provenance (architecture.md invariant 19, *Rejected: provenance*).
+Model decision: build the storage shape and handler as the **general** model, not a fixed before/during/after machine. A rule holds optional **boundaries** and a list of **actions**, each an `{interval, supersedes, applied term}` scoped to one **phase**, with per-boundary **offsets** and **fallback durations**. The 0.x UI generates only a constrained subset (fixed phase slots plus about-to-start / just-started / about-to-end / just-ended presets); a later release exposes a free action builder writing the same `actions[]`. The storage shape is the hard-to-change contract, so the builder then needs no migration; the cost is handler complexity (within-phase supersedes, phase reconciliation) the shipped UI does not exercise. Storage stays Options (canonical-shape adapter, no dot-notation). Two such rules naming one term over overlapping post types may fight, which is a collision (architecture.md invariant 19). **Rejected:** a fixed 3-state model with migration later (migrating live user data is the expensive, error-prone path); deferring about-to-start/end to the post-1.0 builder (drops a feature wanted now); provenance (architecture.md invariant 19, *Rejected: provenance*).
 
-Progress: Scoping. Absorbs the "post expires N after its date field" pattern and the previously planned date-based taxonomy rule, folded in rather than built as a separate type. Storage settled: Options, normalized through the canonical-shape adapter, no dot-notation — **not** gated on CPT and not migrating to CPT (see *Model decision* above). Since the ordered list shipped in 0.8.0 this is a `type` within `term_rules`, not its own array.
+Progress: Scoping. Absorbs the "post expires N after its date field" pattern and the previously planned date-based taxonomy rule, folded in rather than built as a separate type. Storage settled: Options, normalized through the canonical-shape adapter, no dot-notation — **not** gated on CPT and not migrating to CPT (see *Model decision* above). Since the ordered list shipped in 0.8.0 this is a `type` within `term_rules`, not its own array. Scoping grill closed 2026-12-04: the type keeps the id `terms_from_date_window` and changes in place with no migration, because the Date Window rule is not in real use. Terms are its only effect; the status effect split out to FW-76. Decisions are in the detail home and [CONTEXT.md](../CONTEXT.md).
 
-Open: the dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
+Open: the spec is written; tickets are not. The first ticket is a probe that a nested `actions` repeater renders, saves and survives `sweep-58-roundtrip.php` inside a `term_rules` row; if it fails, actions fall back to flat subfields and a later builder needs a migration. The shipped Date Window never sweeps a window *opening*: its cron selects only posts already holding the term after the end has passed, so a post gains the term on open only when saved or applied. FW-3's own two-tier sweep fixes that, and no issue is filed for it. The dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
 
 Before closing: move the *Model decision* and its **Rejected** list out of this row into [storage-model.md](storage-model.md), leaving a one-line pointer here; then update the `docs/adr/README.md` 0001 row, which cites this row as the decision's home.
 
-Blocked by: —  •  Interacts with: FW-9, FW-25
+Blocked by: —  •  Interacts with: FW-9, FW-25, FW-76
 
 #### FW-6 — Document classes from terms/fields
 
@@ -134,13 +134,13 @@ Blocked by: —  •  Interacts with: FW-25, FW-54, FW-55, FW-63 (closed)
 
 #### FW-9 — Status mirroring for ACF-reference rules
 
-Set referenced posts' publication status from the owner — an unpublished owner making its events private, so editors can preview while the frontend hides them. Replaces the standalone script's term-withholding hack, and shares a `set_managed_status()` status-effect primitive with FW-3's future "set post status" action.
+Set referenced posts' publication status from the owner — an unpublished owner making its events private, so editors can preview while the frontend hides them. Replaces the standalone script's term-withholding hack, and shares a `set_managed_status()` status-effect primitive with FW-76's "set post status" temporal action.
 
 Detail home: `.scratch/plans/status-mirroring.md` (full scope + open questions).
 
 Progress: Not started; has its own plan. Deferred from the 0.5.0 ACF-reference rework.
 
-Blocked by: —  •  Interacts with: FW-3, FW-10
+Blocked by: —  •  Interacts with: FW-3, FW-10, FW-76
 
 #### FW-10 — ACF-reference enhancements (deferred from 0.5.0)
 
@@ -219,7 +219,7 @@ Progress: Not started. `ConfigHelpers::claim_field()` already exists and is id-a
 
 Open: ⚠️ **constrained by the jurisdiction law** (CONTEXT.md → *Jurisdiction*) — *owning requires a statically enumerable jurisdiction*. `terms_from_date_window` and `terms_from_trigger_term` qualify (one configured target term each), so owning↔contributing is a genuine choice for them; the trigger-term half is FW-75. `hierarchical` does **not**: its derivable set is data-dependent, which is why it already buys the forbidden cell with `_bws_auto_terms` provenance meta — offering it *owning* would need that meta generalized or a silent widening to the whole taxonomy. `level_restriction` is restricting by construction with no meaningful alternative. So this is **not one uniform dropdown**; it is a per-rule-type legality question, and that is the real work.
 
-Blocked by: —  •  Interacts with: FW-3, FW-8, FW-12, FW-24, FW-28, FW-54, FW-66, FW-75
+Blocked by: —  •  Interacts with: FW-3, FW-8, FW-12, FW-24, FW-28, FW-54, FW-66, FW-75, FW-76
 
 #### FW-75 — Trigger-term `bidirectional` as a claim control
 
@@ -393,6 +393,20 @@ Progress: Not started.
 Open: the option's shape (a toggle under Owning, or a fourth claim value); whether ACF emptying counts as a detach or stays sever-only; the new `post_parent` → 0 capture belongs in the shared `ParentRelationship`, reaching the queue like an ACF sever does.
 
 Blocked by: —  •  Interacts with: FW-5 (closed)
+
+#### FW-76 — Set post status from a temporal phase
+
+A temporal rule action whose effect sets the post's status for a phase (for example private after an event ends) instead of applying a term. It slots into FW-3's tagged effect shape with no storage migration, and consumes FW-9's `set_managed_status()` primitive rather than writing status itself.
+
+Axes: basis **ambient** ("now"), effect target **post status** (scalar), claim undecided.
+
+Detail home: `.scratch/plans/temporal-rule.md` (the parked effect-dispatch notes and their rejected dead-ends).
+
+Progress: Not started. Split out of FW-3 on 2026-12-04 so the temporal rule ships with terms only.
+
+Open: a status is a scalar, so a rule that owns it without provenance has no way to tell a status it set from one an editor chose, and so no safe way to revert it when a phase says hands-off. The driving scenario may want a weaker claim than terms get, because an editor can fix a status by hand.
+
+Blocked by: `row:FW-9`, `decision:claim over a scalar status without provenance`  •  Interacts with: FW-3, FW-25
 
 ### Correctness, Consistency, Architecture
 
