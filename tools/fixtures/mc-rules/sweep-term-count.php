@@ -41,7 +41,7 @@
  *   wp eval-file .../sweep-term-count.php acf-delta       # ACF half uses the same memo
  *   wp eval-file .../sweep-term-count.php acf-field-only  # raw field write, no native sync: fallback
  *   wp eval-file .../sweep-term-count.php bulk            # real ExistingPostsApplier run: fallback, stable rerun
- *   wp eval-file .../sweep-term-count.php cron            # real daily sweep (time-based expiry + cap), stable rerun
+ *   wp eval-file .../sweep-term-count.php expiry          # date-window expiry + cap in one pass, stable rerun
  *   wp eval-file .../sweep-term-count.php restore    # deletes temp terms, restores rules, checks mc_item slugs
  *
  * @package Meta_Conductor
@@ -447,10 +447,10 @@ switch ( $step ) {
 		mctc_dispatcher()->drain();
 		break;
 
-	case 'cron':
-		// The daily sweep: an expired time-based rule takes target term c off the
+	case 'expiry':
+		// An expired date-window rule takes target term c off the
 		// post, and the same ordered pass then caps what is left. No edit, so the
-		// lowest ID survives; a second sweep finds nothing left to do.
+		// lowest ID survives; a second pass finds nothing left to do.
 		list( $a, $b, $c ) = mctc_flat_terms();
 		mctc_clean( $solo );
 		wp_set_object_terms( $solo, array( $a, $b, $c ), 'mc_flag' );
@@ -464,7 +464,7 @@ switch ( $step ) {
 					'post_types'     => array( 'mc_item' ),
 					'start_date'     => gmdate( 'Y-m-d', strtotime( '-30 days' ) ),
 					'end_date'       => gmdate( 'Y-m-d', strtotime( '-2 days' ) ),
-					'target_term_id' => array( $c ),
+					'actions' => array( array( 'slot' => 'during', 'term' => array( $c ) ) ),
 				),
 				array(
 					'type'       => 'restrict_term_count',
@@ -477,11 +477,11 @@ switch ( $step ) {
 			),
 			OptionRuleStorage::KIND_TERM
 		);
-		do_action( 'bws_taxonomy_manager_cleanup' );
-		$chk( 'cron sweep: the expired term is gone and the cap takes the lowest ID', mc_terms( $solo, 'mc_flag' ), array( $a ) );
+		mctc_dispatcher()->run_pass( $solo );
+		$chk( 'expiry pass: the expired term is gone and the cap takes the lowest ID', mc_terms( $solo, 'mc_flag' ), array( $a ) );
 
-		do_action( 'bws_taxonomy_manager_cleanup' );
-		$chk( 'a second sweep changes nothing', mc_terms( $solo, 'mc_flag' ), array( $a ) );
+		mctc_dispatcher()->run_pass( $solo );
+		$chk( 'a second pass changes nothing', mc_terms( $solo, 'mc_flag' ), array( $a ) );
 		break;
 
 	case 'restore':
@@ -508,7 +508,7 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '$step' — flat|tree-on|tree-off|stable|acf|scope|newest|newest-multi|rule-output|hier-after|fallback|acf-delta|acf-field-only|bulk|cron|restore." );
+		WP_CLI::error( "Unknown step '$step' — flat|tree-on|tree-off|stable|acf|scope|newest|newest-multi|rule-output|hier-after|fallback|acf-delta|acf-field-only|bulk|expiry|restore." );
 }
 
 WP_CLI::log( sprintf( '[sweep term-count/%s] %d passed, %d failed', $step, $pass, $fail ) );

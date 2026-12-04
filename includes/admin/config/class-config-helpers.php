@@ -246,15 +246,16 @@ class ConfigHelpers {
     /**
      * `type_subfields()` split by where each field sits in the row: a
      * descriptor's `group` says `result` (below the shared target term it
-     * qualifies) or `limit` (with the scope limits); everything else is `body`.
+     * qualifies), `limit` (with the scope limits) or `tail` (after them);
+     * everything else is `body`.
      * Placement only: a field's gate is the same wherever it lands. The marker
      * is stripped, so Wireframe never sees it.
      *
      * @param string[] $types Stored type keys, in registry order.
-     * @return array{body:array[],result:array[],limit:array[]}
+     * @return array{body:array[],result:array[],limit:array[],tail:array[]}
      */
     public static function type_subfield_groups(array $types): array {
-        $groups = ['body' => [], 'result' => [], 'limit' => []];
+        $groups = ['body' => [], 'result' => [], 'limit' => [], 'tail' => []];
 
         foreach (self::tagged_type_subfields($types) as $field) {
             $group = (string) ($field['group'] ?? 'body');

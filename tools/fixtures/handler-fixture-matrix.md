@@ -122,13 +122,13 @@ Status (L1)          — second root: related/time-based targets live here so
 
 | Aspect | Need |
 |---|---|
-| Trigger | `save_post` p20, `publish_post` p10, cron `bws_taxonomy_manager_cleanup` (daily). |
-| Schema | Any taxonomy — target `mc_topic:Archived` / `Featured`. Filter needs posts with/without terms in `filter_taxonomies` / `filter_terms`. |
-| Data | `mc_item` posts: one matching filter, one not. Dates seeded relative to run day: in-range rule (`{TODAY-1}`..`{TODAY+7}`), expired (`{TODAY-30}`..`{TODAY-2}`), future (`{TODAY+10}`..`{TODAY+20}`). Strict Y-m-d parse, then string comparison; a malformed window (missing, unparseable, reversed) makes the rule inert (FW-37). |
-| Rule config | `start_date`/`end_date` (Y-m-d, required), `target_term_id` (single), `filter_taxonomies`, `filter_terms`, `post_types: ['mc_item']`. |
-| Rules to seed | 3 (in-range / expired / future). |
-| Mutates | Merge-adds target in-range on save; removes when outside range; cron cleanup strips expired target from ALL matching posts inside the filter gate (no provenance tracking — over-removal is current known behavior, assert it as-is). The taxonomy/term filter gates removal as well as apply (FW-37). |
-| Scenarios | Save in-range → term added; save post against expired rule holding the term → removed; future rule → no-op; cron fire (`wp cron event run bws_taxonomy_manager_cleanup` or `do_action` eval) → bulk strip. |
+| Trigger | None of its own: `TermDispatcher` runs it. No cron since FW-3 took it off `bws_taxonomy_manager_cleanup`. The §6e–§6m evidence below predates that and the `actions` shape. |
+| Schema | Any taxonomy — action terms `mc_topic:Archived` / `Featured`. Filter needs posts with/without terms in `filter_taxonomies` / `filter_terms`. |
+| Data | `mc_item` posts: one matching filter, one not. Dates seeded relative to run day: in-range rule (`{TODAY-1}`..`{TODAY+7}`), past (`{TODAY-30}`..`{TODAY-2}`), future (`{TODAY+10}`..`{TODAY+20}`). Date-only = whole day, a time makes the boundary an instant, range half-open `[start, end)`; a malformed window (missing, unparseable, not start-before-end) makes the rule inert (FW-37, H18). |
+| Rule config | `start_date`/`end_date` (Y-m-d, required), `start_time`/`end_time` (`HH:MM`, optional), `actions` (`slot` before/during/after, `term` single), `filter_taxonomies`, `filter_terms`, `post_types: ['mc_item']`. |
+| Rules to seed | 3 (in-range / past / future), each one `during` action. |
+| Mutates | On a pass: adds the active phase's terms and removes the rule's other terms, whoever applied them (no provenance). The taxonomy/term filter and post type/status gate removal as well as apply (FW-37). |
+| Scenarios | Save before/during/after → exactly that phase's term; hand-added other phase term removed; post outside the filter untouched; Apply page gives the same result (`sweep-fw3-temporal.php`). |
 | Shared reuse | None. |
 
 ## 7. title_slug_from_pattern — TitleSlugFromPatternHandler
@@ -572,8 +572,9 @@ share a target term on purpose** — a deliberate collision pair (§6f/§6g, #69
 and the ready-made testbed case for #65's detector. Don't "tidy" the duplicate
 target away. **Converted to a pure applier by #61.** The handler registers nothing;
 `save_post`/`publish_post` are the dispatcher's business now, and the daily
-`bws_taxonomy_manager_cleanup` cron is registered in `TaxonomyManager` and
-ENQUEUES the posts it selects rather than removing terms itself (§6h). String
+`bws_taxonomy_manager_cleanup` cron was registered in `TaxonomyManager` and
+ENQUEUED the posts it selected rather than removing terms itself (§6h; FW-3
+took the type off that cron). String
 Y-m-d comparison. Run against gamma/delta/solo subjects, time_based
 isolated. (Seeded on 2026-07-21; the ± windows are re-resolved every seed, so
 this is date-independent.)

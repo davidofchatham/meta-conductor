@@ -338,17 +338,18 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
 
     **A provocation names entities; the pass decides their fate (#61).** Not
     every entry point is one of the dispatcher's own hooks — bulk apply and
-    `terms_from_date_window`'s daily expiry sweep are ordinary callers. Both mark entities
-    dirty and drain; neither applies a rule. The sweep is the instructive one,
-    because it used to do the opposite: it removed its own rule's target term
-    from each post it found, which is one rule executed alone, outside any pass,
-    in handler-map order. A term written that way was invisible to every rule
-    that should have consumed it until somebody re-saved the post. Selecting the
-    posts is the sweep's job; what happens to them is the pass's, which is what
-    makes "the same pass however provoked" (CONTEXT.md → **Pass**) true of cron
-    as well as of a save. A converted handler's non-apply hook therefore lives
-    at its registration site — `TaxonomyManager` — not in the handler, so
-    "a converted handler registers nothing" stays a line H13 can hold.
+    a cron sweep are ordinary callers. Both mark entities
+    dirty and drain; neither applies a rule. The date window's old expiry sweep
+    is the instructive one, because it first did the opposite: it removed its own
+    rule's target term from each post it found, which is one rule executed alone,
+    outside any pass, in handler-map order. A term written that way was invisible
+    to every rule that should have consumed it until somebody re-saved the post.
+    Selecting the posts is a sweep's job; what happens to them is the pass's,
+    which is what makes "the same pass however provoked" (CONTEXT.md → **Pass**)
+    true of cron as well as of a save. A converted handler's non-apply hook
+    therefore lives at its registration site — `TaxonomyManager` — not in the
+    handler, so "a converted handler registers nothing" stays a line H13 can hold.
+    The date window has no sweep between FW-3's rebuild and its new one.
 
     **A delta is not available to an applier, so a rule that wanted one must be
     restated in terms of live state (#61).** `related`'s removal used to read
@@ -522,8 +523,8 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
       The obvious predicate — shared `taxonomy` plus overlapping post types —
       reads four of the six term types and is *blind* to the other two:
       `terms_from_date_window` and `terms_from_trigger_term` have no `taxonomy` subfield at all
-      (H11's expected-visible map is the proof) and name their target by
-      `target_term_id`. So the target key is a taxonomy for the four that
+      (H11's expected-visible map is the proof) and name their targets as terms
+      (`target_term_id`, or one per date-window action). So the target key is a taxonomy for the four that
       declare one, a **term** for the two term-pairing types, and the
       title/slug fields for the format kind. Keying the term-pairing types on
       the term rather than on the term's taxonomy is deliberate: two date rules

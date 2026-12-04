@@ -121,6 +121,14 @@ abstract class RuleType {
     }
 
     /**
+     * True when the type's own subfields head its scope fields, so the shared
+     * "Limits" heading is not shown on its rows.
+     */
+    public function heads_own_limits(): bool {
+        return false;
+    }
+
+    /**
      * Which of its kind's SHARED subfields a row of this type shows.
      *
      * The kind config builds every gated shared subfield's `conditions` from

@@ -260,7 +260,7 @@ switch ( $step ) {
 			'post_types'     => array( 'mc_item' ),
 			'start_date'     => gmdate( 'Y-m-d', strtotime( $today . ' -30 days' ) ),
 			'end_date'       => gmdate( 'Y-m-d', strtotime( $today . ' -2 days' ) ),
-			'target_term_id' => mc_tid( 'topic-archived' ),
+			'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-archived' ) ) ) ),
 			'row_title'      => 'Archive window (expired)',
 		);
 		$future = array(
@@ -269,7 +269,7 @@ switch ( $step ) {
 			'post_types'     => array( 'mc_item' ),
 			'start_date'     => gmdate( 'Y-m-d', strtotime( $today . ' +10 days' ) ),
 			'end_date'       => gmdate( 'Y-m-d', strtotime( $today . ' +20 days' ) ),
-			'target_term_id' => mc_tid( 'topic-archived' ),
+			'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-archived' ) ) ) ),
 			'row_title'      => 'Archive window (future)',
 		);
 
@@ -285,7 +285,7 @@ switch ( $step ) {
 			mc65_summary( mc65_scan() ), array( '0-1:shared_term_cancels' ) );
 
 		$retargeted                   = $future;
-		$retargeted['target_term_id'] = mc_tid( 'topic-featured' );
+		$retargeted['actions'][0]['term'] = array( mc_tid( 'topic-featured' ) );
 		mc65_author( array( $expired, $retargeted ) );
 		$a( '§65d re-targeting one rule DOES clear it', mc65_summary( mc65_scan() ), array() );
 
@@ -345,7 +345,7 @@ switch ( $step ) {
 					'type'            => 'terms_from_date_window',
 					'enabled'         => true,
 					'post_types'      => array( 'mc_item' => true ),
-					'target_term_id'  => array( mc_tid( 'topic-featured' ) ),
+					'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-featured' ) ) ) ),
 					'start_date'      => '2020-01-01',
 					'end_date'        => '2020-12-31',
 				),
@@ -353,7 +353,7 @@ switch ( $step ) {
 					'type'            => 'terms_from_date_window',
 					'enabled'         => true,
 					'post_types'      => array( 'mc_item' => true ),
-					'target_term_id'  => array( mc_tid( 'topic-featured' ) ),
+					'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-featured' ) ) ) ),
 					'start_date'      => '2099-01-01',
 					'end_date'        => '2099-12-31',
 				),

@@ -14,11 +14,12 @@
  * and four of the six term types can be read that way. Two cannot:
  * `terms_from_date_window` and `terms_from_trigger_term` have **no `taxonomy` subfield at all**
  * (H11's expected-visible map is the proof) — they are **term-pairing** types
- * that identify their write target by `target_term_id` alone. So the detector
- * resolves each rule's **effect target** rather than reading one field name:
+ * that name their write targets as terms: `target_term_id` for the trigger
+ * rule, one term per action for the date window. So the detector resolves each
+ * rule's **effect targets** rather than reading one field name:
  *
  *   - a whole taxonomy, for the four types that declare one;
- *   - one term, for the two term-pairing types;
+ *   - each named term, for the two term-pairing types;
  *   - the post's own title/slug fields, for the title/slug rule;
  *   - one ACF field, by its field KEY, for the Computed field rule — or one
  *     subfield of one repeater (`row|…`), for its row-target form. Two rules

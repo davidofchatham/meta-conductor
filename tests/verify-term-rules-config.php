@@ -183,10 +183,16 @@ $check('type select warns that changing it clears the old type\'s settings',
 $by_id = [];
 foreach ($subfields as $s) { $by_id[$s['id']] = $s; }
 
-foreach (['type', 'enabled', 'limits_heading', 'post_status', 'row_title'] as $shared) {
+foreach (['type', 'enabled', 'post_status', 'row_title'] as $shared) {
     $check("shared subfield '$shared' exists",      isset($by_id[$shared]));
     $check("shared subfield '$shared' is ungated",  !isset($by_id[$shared]['conditions']));
 }
+
+// The "Limits" heading: an untyped row, and every type but the date window,
+// which heads its own scope fields "Source" (FW-3).
+$check('limits_heading shows untyped and on every type but the date window',
+    ($by_id['limits_heading']['conditions']['value'] ?? [])
+        === array_merge([''], array_values(array_diff($TYPES, ['terms_from_date_window']))));
 
 // #23's config half: the publication-status gate now reaches every type here.
 $check('post_status is the shared builder\'s field',
@@ -233,6 +239,7 @@ $leaves = function ($c) use (&$leaves): array {
     return [$c];
 };
 
+// `limits_heading`'s gate names '' (an untyped row), so it is asserted on its own above.
 $ungated = ['type', 'enabled', 'limits_heading', 'post_status', 'row_title'];
 $gated_ok = true;
 $gate_covers = [];
@@ -417,8 +424,24 @@ $in_order = function (array $chain) use ($pos): bool {
 $check('the row reads identity, subject, source, effect, claim, then limits',
     $in_order(['type', 'enabled', 'taxonomy', 'relationship', 'source_field', 'target_term_id',
         'conflict_handling', 'limits_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms', 'row_title']));
-$check('the date window\'s own filters are limits, below the shared ones',
-    $in_order(['start_date', 'end_date', 'target_term_id', 'limits_heading', 'post_status', 'filter_taxonomies']));
+$check('the date window reads Source, When, Effect',
+    $in_order(['source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
+        'when_heading', 'start_date', 'start_time', 'end_date', 'end_time', 'effect_heading', 'actions', 'row_title']));
+
+// --- The nested `actions` repeater (FW-3). ----------------------------------
+// Wireframe sanitizes a nested row against ITS subfields, so a missing or
+// wrongly gated one here is the same silent drop one level down.
+$actions = $by_id['actions'] ?? [];
+$nested  = $actions['args']['subfields'] ?? [];
+$check('actions is a sortable nested repeater',
+    ($actions['type'] ?? '') === 'repeater' && !empty($actions['args']['sortable']));
+$check('an action row is exactly slot and term', array_column($nested, 'id') === ['slot', 'term']);
+$check('no action subfield is gated: every slot reads both',
+    array_filter($nested, fn($s) => isset($s['conditions'])) === []);
+$check('the slot select offers exactly the whole-phase slots',
+    array_keys($nested[0]['args']['options'] ?? []) === ['before', 'during', 'after']);
+$check('the action term stores at most one, as [N]',
+    !empty($nested[1]['args']['multiple']) && ($nested[1]['args']['max'] ?? 0) === 1);
 $check('each trigger picker is gated to the type and its own Trigger choice',
     $gate_of('trigger_term_id') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'term'])
     && $gate_of('trigger_taxonomy') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'taxonomy']));
@@ -427,8 +450,9 @@ $check('a trigger rule reads trigger, target term, then what happens when the tr
 $check('every field-copy note stays under its control with the limits moved',
     $pos('field_copy_status_note') > $pos('post_status') && $pos('field_copy_claim_note') > $pos('conflict_handling'));
 $check('a field copy carries no rule name of its own', !isset($by_id['name']));
-$check('the limits heading is a value-free html field',
-    ($by_id['limits_heading']['type'] ?? '') === 'html' && !isset($by_id['limits_heading']['conditions']));
+$check('every group heading is a value-free html field',
+    array_filter(['limits_heading', 'source_heading', 'when_heading', 'effect_heading'],
+        fn($id) => ($by_id[$id]['type'] ?? '') !== 'html') === []);
 $check('the descriptors\' placement markers never reach Wireframe',
     array_filter($subfields, fn($s) => isset($s['group'])) === []);
 
@@ -498,10 +522,11 @@ $expected_visible = [
         'conflict_handling', 'field_copy_claim_note', 'field_copy_source_note', 'source_field', 'copy_target',
         'acf_field_name', 'holder_role', 'reverse_acf_field_name', 'row_title',
     ], function_exists('acf_get_field') ? [] : ['acf_required_note']),
+    // No limits_heading: the type heads its own scope fields "Source".
     'terms_from_date_window' => [
-        'type', 'enabled', 'limits_heading', 'post_types', 'post_status',
-        'filter_taxonomies', 'filter_terms', 'start_date', 'end_date',
-        'target_term_id', 'row_title',
+        'type', 'enabled', 'source_heading', 'post_types', 'post_status',
+        'filter_taxonomies', 'filter_terms', 'when_heading', 'start_date', 'start_time',
+        'end_date', 'end_time', 'effect_heading', 'actions', 'row_title',
     ],
     'terms_from_term_hierarchy' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_taxonomy_note',

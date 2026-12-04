@@ -140,11 +140,6 @@ if (!function_exists('bws_meta_manager_init')) {
 		delete_option('bws_taxonomy_manager_settings');
 		delete_option('bws_taxonomy_manager_version');
 		
-		// Schedule cleanup for expired time-based rules
-		if (!wp_next_scheduled('bws_taxonomy_manager_cleanup')) {
-			wp_schedule_event(time(), 'daily', 'bws_taxonomy_manager_cleanup');
-		}
-		
 		// Set activation flag for welcome screen
 		set_transient('bws_taxonomy_manager_activated', true, 30);
 		

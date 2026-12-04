@@ -164,11 +164,12 @@ final class TokenEngine {
      * timestamp or a string carrying its own zone converts into it. Date-only
      * formats zero the time (`!`) — without it the clock fills hour and minute.
      * The combined `Y-m-dTH:i(:s)` shape is strict: an impossible value is
-     * null, where `strtotime()` would roll it over.
+     * null, where `strtotime()` would roll it over. `$tz` defaults to the site zone;
+     * only a pure caller that takes the zone as input passes it.
      */
-    public static function parse_date(string $value): ?\DateTimeImmutable {
+    public static function parse_date(string $value, ?\DateTimeZone $tz = null): ?\DateTimeImmutable {
         if (trim($value) === '') return null;
-        $tz = wp_timezone();
+        $tz ??= wp_timezone();
         if (preg_match('/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)(?::(\d\d))?$/D', trim($value), $m)) {
             $real = checkdate((int) $m[2], (int) $m[3], (int) $m[1])
                 && $m[4] < 24 && $m[5] < 60 && ($m[6] ?? 0) < 60;

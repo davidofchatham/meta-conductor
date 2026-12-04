@@ -31,44 +31,60 @@ final class TermsFromDateWindowRules extends RuleType {
     }
 
     public function label(): string {
-        return __('Set terms from a date window', 'meta-conductor');
+        return __('Set terms from dates', 'meta-conductor');
     }
 
     public function handler_class(): string {
         return TermsFromDateWindowHandler::class;
     }
 
+    /** One target per action term; see `target_keys()`. */
     public function target_key(array $rule): ?string {
-        return self::term_target($rule);
+        return null;
+    }
+
+    public function target_keys(array $rule): array {
+        return array_map(static fn(int $id): string => 'term|' . $id, self::action_terms($rule));
     }
 
     /**
      * Date-first — the window is the most salient part of a manually
      * configured date rule — then a sentence:
-     *   {start}–{end}: Apply {target} to {scope}{ with {filter}}
-     *   - dates joined by an en dash, no surrounding spaces.
+     *   {start}–{end}: Apply {terms} to {scope}{ with {filter}}
+     *   - each boundary is its date, then its time when one is set; the two
+     *     joined by an en dash, no surrounding spaces.
+     *   - terms = the action terms in action order, each named once.
      *   - scope = "posts" (all types) or the post-type labels (when restricted).
      *   - filter clause only when set: specific terms → "with {Term, …}";
      *     else taxonomies → "with any {Taxonomy} term"; neither → omitted.
-     *   e.g. "2026-05-26–2026-05-27: Apply Shakers: Grandchild ii to posts"
+     *   e.g. "2026-05-26–2026-05-27 17:00: Apply Upcoming, On now to posts"
      *        "2026-05-26–2026-05-27: Apply … to Pages with Breakers: Term A"
      */
     public function row_title(array $row): string {
-        $start  = (string) ($row['start_date'] ?? '');
-        $end    = (string) ($row['end_date'] ?? '');
-        $target = Labels::term_label($row['target_term_id'] ?? 0);
+        $start = trim((string) ($row['start_date'] ?? '') . ' ' . (string) ($row['start_time'] ?? ''));
+        $end   = trim((string) ($row['end_date'] ?? '') . ' ' . (string) ($row['end_time'] ?? ''));
+        $terms = implode(', ', array_filter(array_map([Labels::class, 'term_label'], self::action_terms($row))));
 
         // en dash, no surrounding spaces.
         $window = ($start !== '' || $end !== '') ? $start . "\xE2\x80\x93" . $end . ': ' : '';
 
         $sentence = sprintf(
-            /* translators: 1: target term 2: post-type scope phrase */
+            /* translators: 1: applied terms 2: post-type scope phrase */
             __('Apply %1$s to %2$s', 'meta-conductor'),
-            $target !== '' ? $target : __('(no term)', 'meta-conductor'),
+            $terms !== '' ? $terms : __('(no term)', 'meta-conductor'),
             self::scope_phrase($row['post_types'] ?? [])
         );
 
         return $window . $sentence . self::filter_clause($row);
+    }
+
+    /**
+     * The terms the row's actions apply — its phase term-space.
+     *
+     * @return int[]
+     */
+    private static function action_terms(array $row): array {
+        return array_values(array_unique(array_column(TermsFromDateWindowHandler::canonical($row)['actions'], 'term')));
     }
 
     /**
@@ -113,16 +129,49 @@ final class TermsFromDateWindowRules extends RuleType {
     }
 
     public function reads_shared_fields(): array {
-        return ['post_types', 'target_term_id'];
+        return ['post_types'];
+    }
+
+    public function heads_own_limits(): bool {
+        return true;
     }
 
     /**
-     * Set terms from a date window — apply a term while the current date is inside a range.
+     * Read top to bottom: Source (which posts), When (the window), Effect (the
+     * actions). The shared post type and status fields sit under the Source
+     * heading, so When and Effect are placed after the scope limits.
      *
      * @return array[]
      */
     public function subfields(): array {
+        $heading = static fn(string $id, string $title, string $note = '', string $group = 'tail'): array => [
+            'id'      => $id,
+            'group'   => $group,
+            'type'    => 'html',
+            'columns' => 12,
+            'args'    => [
+                'content' => '<h3>' . esc_html($title) . '</h3>' . ($note !== '' ? '<p>' . esc_html($note) . '</p>' : ''),
+            ],
+        ];
+        $date = static fn(string $id, string $label): array => [
+            'id'       => $id,
+            'group'    => 'tail',
+            'type'     => 'date',
+            'label'    => $label,
+            'required' => true,
+            'columns'  => 6,
+        ];
+        $time = static fn(string $id, string $label): array => [
+            'id'          => $id,
+            'group'       => 'tail',
+            'type'        => 'time',
+            'label'       => $label,
+            'description' => __('Leave empty to count the whole day.', 'meta-conductor'),
+            'columns'     => 6,
+        ];
+
         return [
+            $heading('source_heading', __('Source', 'meta-conductor'), '', 'body'),
             [
                 'id'          => 'filter_taxonomies',
                 'group'       => 'limit',
@@ -146,22 +195,53 @@ final class TermsFromDateWindowRules extends RuleType {
                     'options'  => ConfigHelpers::all_term_options(),
                 ],
             ],
+            $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A window that is incomplete, or that does not start before it ends, makes the rule do nothing.', 'meta-conductor')),
+            $date('start_date', __('Start date', 'meta-conductor')),
+            $time('start_time', __('Start time (optional)', 'meta-conductor')),
+            $date('end_date', __('End date', 'meta-conductor')),
+            $time('end_time', __('End time (optional)', 'meta-conductor')),
+            $heading('effect_heading', __('Effect', 'meta-conductor')),
             [
-                'id'         => 'start_date',
-                'type'       => 'date',
-                'label'      => __('Start date', 'meta-conductor'),
-                'required'   => true,
-                'columns'    => 12,
+                'id'          => 'actions',
+                'group'       => 'tail',
+                'type'        => 'repeater',
+                'label'       => __('Actions', 'meta-conductor'),
+                'description' => __('The rule owns every term named here. Each time it runs on a post, it adds the terms for the current phase and removes the others, whoever applied them. An action with no term is ignored.', 'meta-conductor'),
+                'columns'     => 12,
+                'args'        => [
+                    'sortable'      => true,
+                    'add_label'     => __('Add action', 'meta-conductor'),
+                    'empty_message' => __('No actions configured.', 'meta-conductor'),
+                    'subfields'     => [
+                        [
+                            'id'      => 'slot',
+                            'type'    => 'select',
+                            'label'   => __('Phase', 'meta-conductor'),
+                            'default' => 'during',
+                            'columns' => 6,
+                            'args'    => [
+                                'options' => array_combine(TermsFromDateWindowHandler::PHASES, [
+                                    __('Before the start', 'meta-conductor'),
+                                    __('During the window', 'meta-conductor'),
+                                    __('After the end', 'meta-conductor'),
+                                ]),
+                            ],
+                        ],
+                        [
+                            'id'      => 'term',
+                            'type'    => 'select',
+                            'label'   => __('Term to apply', 'meta-conductor'),
+                            'default' => '',
+                            'columns' => 6,
+                            'args'    => [
+                                'multiple' => true,
+                                'max'      => 1,
+                                'options'  => ConfigHelpers::all_term_options(),
+                            ],
+                        ],
+                    ],
+                ],
             ],
-            [
-                'id'         => 'end_date',
-                'type'       => 'date',
-                'label'      => __('End date', 'meta-conductor'),
-                'required'   => true,
-                'columns'    => 12,
-            ],
-            // target_term_id — shared with the related-term rule — is a
-            // shared subfield, listed in reads_shared_fields().
         ];
     }
 }

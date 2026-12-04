@@ -1,0 +1,159 @@
+<?php
+/**
+ * H18 — the temporal rule's timeline (FW-3): a stored row, read through the
+ * adapter, evaluated at an instant.
+ *
+ * Drives `TermsFromDateWindowHandler::canonical()` then `::evaluate()`, so the
+ * read adapter stays inside the seam. `now` and the timezone are passed in; no
+ * WordPress.
+ *
+ * Expected values are literals from the FW-3 spec decisions, never recomputed.
+ * A malformed typed window leaves the rule inert (FW-37): a date that is
+ * missing, is not a real Y-m-d, a time that is not a real HH:MM, or a start
+ * that does not come before the end.
+ *
+ * Run:  php tests/verify-temporal-timeline.php
+ *
+ * @package Meta_Conductor
+ */
+
+if (!defined('ABSPATH')) {
+    define('ABSPATH', __DIR__ . '/');
+}
+define('BWS_META_CONDUCTOR_PATH', dirname(__DIR__) . '/');
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+require dirname(__DIR__) . '/autoload.php';
+
+use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler as H;
+
+const UPCOMING = 11;
+const ON_NOW   = 12;
+const PAST     = 13;
+
+$tz = new DateTimeZone('America/New_York');
+
+/** A stored row: a typed window and one whole-phase action per phase. */
+function h18_row(string $start, string $start_time, string $end, string $end_time, ?array $actions = null): array {
+    return [
+        'start_date' => $start,
+        'start_time' => $start_time,
+        'end_date'   => $end,
+        'end_time'   => $end_time,
+        // The term select stores [N].
+        'actions'    => $actions ?? [
+            ['slot' => 'before', 'term' => [UPCOMING]],
+            ['slot' => 'during', 'term' => [ON_NOW]],
+            ['slot' => 'after', 'term' => [PAST]],
+        ],
+    ];
+}
+
+$fail  = 0;
+$total = 0;
+
+/** Compare one row at one site-time instant against literal [phase, wanted, remove], or null for inert. */
+$case = function (string $label, array $row, string $now, ?array $want) use (&$fail, &$total, $tz): void {
+    $total++;
+    $got = H::evaluate(H::canonical($row), new DateTimeImmutable($now, $tz), $tz);
+    if ($got !== null) {
+        $got = [$got['phase'], $got['wanted'], $got['remove']];
+    }
+    if ($got !== $want) {
+        $fail++;
+        echo "FAIL  $label: expected " . json_encode($want) . ', got ' . json_encode($got) . "\n";
+    }
+};
+
+$before = ['before', [UPCOMING], [ON_NOW, PAST]];
+$during = ['during', [ON_NOW], [UPCOMING, PAST]];
+$after  = ['after', [PAST], [UPCOMING, ON_NOW]];
+
+// --- Date-only boundaries cover whole days. ---------------------------------
+$days = h18_row('2026-12-10', '', '2026-12-15', '');
+$case('whole day: last second before the start day', $days, '2026-12-09 23:59:59', $before);
+$case('whole day: first instant of the start day', $days, '2026-12-10 00:00:00', $during);
+$case('whole day: late on the end day', $days, '2026-12-15 23:59:59', $during);
+$case('whole day: first instant after the end day', $days, '2026-12-16 00:00:00', $after);
+$one = h18_row('2026-12-10', '', '2026-12-10', '');
+$case('whole day: a one-day window is during all day', $one, '2026-12-10 12:00:00', $during);
+
+// --- A date-time is an instant; the range is half-open. ---------------------
+$timed = h18_row('2026-12-10', '19:00', '2026-12-10', '21:30');
+$case('instant: a second before the start', $timed, '2026-12-10 18:59:59', $before);
+$case('boundary instant: at the start it is already during', $timed, '2026-12-10 19:00:00', $during);
+$case('half-open: a second before the end', $timed, '2026-12-10 21:29:59', $during);
+$case('half-open: at the end it is already after', $timed, '2026-12-10 21:30:00', $after);
+
+// --- Each boundary resolves on its own. -------------------------------------
+$mixed = h18_row('2026-12-10', '', '2026-12-15', '17:00');
+$case('mixed: date-only start opens at midnight', $mixed, '2026-12-10 00:00:00', $during);
+$case('mixed: timed end closes at its instant', $mixed, '2026-12-15 17:00:00', $after);
+$mixed2 = h18_row('2026-12-10', '09:00', '2026-12-15', '');
+$case('mixed: timed start not yet reached', $mixed2, '2026-12-10 08:59:00', $before);
+$case('mixed: date-only end runs out the day', $mixed2, '2026-12-15 23:00:00', $during);
+
+// --- Site time: the same instant given in another zone. ---------------------
+$case('site time: 04:00 UTC on the 10th is still the 9th in New York', $days, '2026-12-10 04:00:00 UTC', $before);
+$case('site time: 05:00 UTC on the 10th is New York midnight', $days, '2026-12-10 05:00:00 UTC', $during);
+
+// --- Reconcile: wanted and remove. ------------------------------------------
+$twice = h18_row('2026-12-10', '', '2026-12-15', '', [
+    ['slot' => 'before', 'term' => [UPCOMING]],
+    ['slot' => 'before', 'term' => [ON_NOW]],
+    ['slot' => 'during', 'term' => [ON_NOW]],
+    ['slot' => 'during', 'term' => [ON_NOW]],
+    ['slot' => 'after', 'term' => [PAST]],
+]);
+$case('same term in two phases: wanted before, never removed', $twice, '2026-12-01 12:00:00', ['before', [UPCOMING, ON_NOW], [PAST]]);
+$case('same term in two phases: wanted once during', $twice, '2026-12-12 12:00:00', ['during', [ON_NOW], [UPCOMING, PAST]]);
+$case('same term in two phases: removed after', $twice, '2026-12-20 12:00:00', ['after', [PAST], [UPCOMING, ON_NOW]]);
+
+$gap = h18_row('2026-12-10', '', '2026-12-15', '', [['slot' => 'during', 'term' => [ON_NOW]]]);
+$case('a phase with no action wants nothing and removes the rest', $gap, '2026-12-20 12:00:00', ['after', [], [ON_NOW]]);
+
+// --- Adapter: an unfinished action is ignored. ------------------------------
+$ragged = h18_row('2026-12-10', '', '2026-12-15', '', [
+    ['slot' => 'before', 'term' => []],
+    ['slot' => 'during', 'term' => ''],
+    ['slot' => '', 'term' => [PAST]],
+    ['slot' => 'no-such-slot', 'term' => [PAST]],
+    ['slot' => 'during', 'term' => [ON_NOW]],
+    'junk',
+]);
+$case('actions with no term or no known slot are ignored', $ragged, '2026-12-01 12:00:00', ['before', [], [ON_NOW]]);
+$case('no actions: nothing wanted, nothing removed', h18_row('2026-12-10', '', '2026-12-15', '', []), '2026-12-12 12:00:00', ['during', [], []]);
+
+// --- Malformed typed window: inert (FW-37). ---------------------------------
+$inert = [
+    'missing start'                    => h18_row('', '', '2026-12-31', ''),
+    'missing end'                      => h18_row('2026-12-01', '', '', ''),
+    'unparseable start'                => h18_row('not-a-date', '', '2026-12-31', ''),
+    'unparseable end'                  => h18_row('2026-12-01', '', 'not-a-date', ''),
+    'impossible date (rollover)'       => h18_row('2026-02-30', '', '2026-03-31', ''),
+    'Ymd shape, not Y-m-d'             => h18_row('20261201', '', '2026-12-31', ''),
+    'time inside the date value'       => h18_row('2026-12-01 00:00:00', '', '2026-12-31', ''),
+    'impossible time'                  => h18_row('2026-12-01', '25:00', '2026-12-31', ''),
+    'time not HH:MM'                   => h18_row('2026-12-01', '', '2026-12-31', '5pm'),
+    'time with seconds'                => h18_row('2026-12-01', '09:00:00', '2026-12-31', ''),
+    'reversed range'                   => h18_row('2026-12-31', '', '2026-12-01', ''),
+    'reversed by one day'              => h18_row('2026-12-02', '', '2026-12-01', ''),
+    'empty timed range'                => h18_row('2026-12-01', '09:00', '2026-12-01', '09:00'),
+    'non-string start'                 => ['start_date' => ['2026-12-01']] + h18_row('', '', '2026-12-31', ''),
+    'non-string time'                  => ['start_time' => ['09:00']] + h18_row('2026-12-01', '', '2026-12-31', ''),
+    'no boundary keys at all'          => ['actions' => [['slot' => 'during', 'term' => [ON_NOW]]]],
+];
+foreach ($inert as $label => $row) {
+    $case("inert: $label", $row, '2026-12-12 12:00:00', null);
+}
+
+// A row saved before the time controls existed reads as date-only.
+$no_times = h18_row('2026-12-10', '', '2026-12-15', '');
+unset($no_times['start_time'], $no_times['end_time']);
+$case('absent time keys are date-only', $no_times, '2026-12-15 22:00:00', $during);
+
+if ($fail) {
+    echo "\n$fail of $total cases failed.\n";
+    exit(1);
+}
+echo "PASS  temporal timeline ($total cases)\n";

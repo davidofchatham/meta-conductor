@@ -12,7 +12,7 @@
  *      isolation breaks: an MC rule that leaked onto page/post/staff.
  *
  * NOT a behavior-sweep replacement — asserts state, not handler outcomes. The
- * ONE exception is A7 (time_based cron cleanup): a scheduled-event check cannot
+ * ONE exception is A7 (date-window expiry): a read-only check cannot
  * prove the handler ever ran, and this file is the only thing seed-all.sh runs.
  * A7 is the only MUTATING probe here — keep it that way, everything else
  * belongs in a sweep. See its own comment, and matrix §6e/§6f/§6g.
@@ -198,13 +198,12 @@ if ( class_exists( '\\BWS\\MetaConductor\\Storage\\StorageFactory' ) ) {
 	$check( 'StorageFactory available (plugin active?)', false );
 }
 
-// A7. Cron cleanup for expired time_based rules — BEHAVIOURAL.
+// A7. Expiry of a date-window rule — BEHAVIORAL.
 //
 // The only MUTATING probe in this file. It snapshots the rule option, isolates
-// time_based, drives the handler, asserts, and restores — the restore also
+// the date window, drives the handler, asserts, and restores — the restore also
 // registered as a shutdown function so a fatal mid-probe cannot leave the site
-// isolated. Rationale for covering cron here at all, and the over-removal this
-// probe deliberately does NOT pin: handler-fixture-matrix.md §6e/§6f/§6g.
+// isolated. History: handler-fixture-matrix.md §6e/§6f/§6g.
 //
 // PRECONDITION: item-solo-a at seed state. The manifest gives it no post_terms
 // entry, so no mc_topic terms; the restore CLEARS mc_topic rather than putting
@@ -212,27 +211,19 @@ if ( class_exists( '\\BWS\\MetaConductor\\Storage\\StorageFactory' ) ) {
 // through would discard that sweep's state.
 //
 // WHY IT SYNTHESIZES A RULE SET: the subject must be applied by the HANDLER,
-// not planted by hand. Hand-planting asserts only that cleanup strips a term
-// the post happens to hold — the retroactive ownership of §6e — and never
-// exercises the apply path at all; driving the apply is what surfaced §6g.
-// The claim worth making is the contract itself: cleanup removes what its own
-// rule applied.
+// not planted by hand, so that removal is claimed for what the rule applied.
 //
 // Driving it needs two deviations from the seeded rules, both asserted below:
 // the expired rule's window is slid in-range, and it runs ALONE. The second is
 // not tidiness — the manifest seeds a future-dated rule on the SAME target
-// term, a deliberate collision pair, and an out-of-range rule strips that term
-// whoever applied it, in the same save pass. With it present nothing lands.
-// (§6f/§6g, #69 — a known collision, warned by #65, not a defect to code round.)
+// term, a deliberate collision pair, and a rule outside its window strips that
+// term in the same save pass. (§6f/§6g, #69.)
 $mc_a7_solo = $mc_post( 'item-solo-a' );
 $mc_a7_arch = $mc_term( 'topic-archived' );
 $mc_a7_feat = $mc_term( 'topic-featured' );
 
-$check( 'cron bws_taxonomy_manager_cleanup scheduled', (bool) wp_next_scheduled( 'bws_taxonomy_manager_cleanup' ) );
-$check( 'a handler is hooked to bws_taxonomy_manager_cleanup', (bool) has_action( 'bws_taxonomy_manager_cleanup' ) );
-
 if ( ! $mc_a7_solo || ! $mc_a7_arch || ! $mc_a7_feat || ! class_exists( '\\BWS\\MetaConductor\\Storage\\StorageFactory' ) ) {
-	$check( 'A7 cron-cleanup probe has its subjects', false, 'solo-a/Archived/Featured/storage missing — probe skipped' );
+	$check( 'A7 expiry probe has its subjects', false, 'solo-a/Archived/Featured/storage missing — probe skipped' );
 } else {
 	$mc_a7_opt      = 'bws_meta_conductor_settings';
 	$mc_a7_snapshot = get_option( $mc_a7_opt, array() );
@@ -282,7 +273,7 @@ if ( ! $mc_a7_solo || ! $mc_a7_arch || ! $mc_a7_feat || ! class_exists( '\\BWS\\
 	};
 	register_shutdown_function( $mc_a7_restore );
 
-	// Isolate time_based. solo-a is push-free but still in scope for the
+	// Isolate the date window. solo-a is push-free but still in scope for the
 	// hierarchical / related / level-restriction rules, all of which fire on an
 	// mc_topic write and would bury the subject in ancestors + Featured.
 	$mc_a7_isolated = $mc_a7_snapshot;
@@ -303,8 +294,8 @@ if ( ! $mc_a7_solo || ! $mc_a7_arch || ! $mc_a7_feat || ! class_exists( '\\BWS\\
 		if ( ! is_array( $mc_a7_rule ) || 'terms_from_date_window' !== ( $mc_a7_rule['type'] ?? '' ) ) {
 			continue;
 		}
-		// Raw stored row: the target is the FormTokenField's `[N]` shape.
-		if ( (int) current( (array) ( $mc_a7_rule['target_term_id'] ?? 0 ) ) === $mc_a7_arch
+		// Raw stored row: an action term is the FormTokenField's `[N]` shape.
+		if ( (int) current( (array) ( $mc_a7_rule['actions'][0]['term'] ?? 0 ) ) === $mc_a7_arch
 			&& ! empty( $mc_a7_rule['end_date'] )
 			&& $mc_a7_rule['end_date'] < $mc_a7_today ) {
 			$mc_a7_expired = $mc_a7_rule;
@@ -334,22 +325,17 @@ if ( ! $mc_a7_solo || ! $mc_a7_arch || ! $mc_a7_feat || ! class_exists( '\\BWS\\
 		);
 
 		// Negative control, hand-planted on purpose: its claim is only "a term the
-		// cleanup does not target stays put", so how it got there is irrelevant.
+		// rule does not name stays put", so how it got there is irrelevant.
 		// Appended, not set, so the handler-applied term above is left as it landed.
 		wp_add_object_terms( $mc_a7_solo, array( $mc_a7_feat ), 'mc_topic' );
 
-		// Put the expiry back, then fire the event wp-cron would have fired.
+		// Put the expiry back, then save.
 		$mc_a7_set_rules( array( $mc_a7_expired ) );
-		do_action( 'bws_taxonomy_manager_cleanup' );
+		wp_update_post( array( 'ID' => $mc_a7_solo ) );
 
 		$mc_a7_post = $mc_a7_topics();
 		$check(
-			'A7 cron cleanup removed the term its own expired rule applied',
-			! in_array( $mc_a7_arch, $mc_a7_post, true ),
-			'solo-a still holds [' . implode( ',', $mc_a7_post ) . ']'
-		);
-		$check(
-			'A7 cron cleanup left the untargeted term alone',
+			'A7 a save after expiry removed the term the rule applied, and only that',
 			$mc_a7_post === array( $mc_a7_feat ),
 			'got [' . implode( ',', $mc_a7_post ) . '] want [' . $mc_a7_feat . ']'
 		);

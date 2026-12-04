@@ -196,5 +196,38 @@ foreach ($lr_in as $i => $in) {
         && (bool) ($lr_out[$i]['include_ancestors'] ?? null) === $in['include_ancestors']);
 }
 
+// The nested `actions` repeater (FW-3 03): Wireframe sanitizes each nested row
+// against its own subfields, so a seeded date-window row must come back with
+// every action it stored, in order.
+$window_rows = 0;
+foreach ($rows as $i => $row) {
+    if (($row['type'] ?? '') !== 'terms_from_date_window') {
+        continue;
+    }
+    $window_rows++;
+    $before = $row['actions'] ?? [];
+    $after  = $sanitized[$i]['actions'] ?? [];
+    $note("date window row $i keeps its actions through sanitize", $before !== [] && $before == $after);
+}
+$note('the 3 seeded date window rows were checked', $window_rows === 3);
+
+// Every slot, with and without a term, plus both times, through the same path.
+$probe = ['type' => 'terms_from_date_window', 'enabled' => true,
+          'start_date' => '2026-12-10', 'start_time' => '09:00', 'end_date' => '2026-12-15', 'end_time' => '',
+          'actions' => [
+              ['slot' => 'before', 'term' => []],
+              ['slot' => 'during', 'term' => []],
+              ['slot' => 'after', 'term' => []],
+          ]];
+$any_term = (int) current(get_terms(['taxonomy' => 'mc_topic', 'hide_empty' => false, 'fields' => 'ids', 'number' => 1]));
+$probe['actions'][0]['term'] = [(string) $any_term];
+$out = RepeaterField::sanitize([$probe], $field['args'])[0] ?? [];
+foreach (['start_date', 'start_time', 'end_date', 'end_time'] as $key) {
+    $note("probe window '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') === $probe[$key]);
+}
+$note('probe window keeps all three slots in order',
+    array_column($out['actions'] ?? [], 'slot') === ['before', 'during', 'after']);
+$note('probe window keeps the picked term', ($out['actions'][0]['term'] ?? null) == [(string) $any_term]);
+
 echo $fail ? "\nSWEEP-58 FAIL: " . count($fail) . " failed\n" : "\nSWEEP-58 OK\n";
 exit($fail ? 1 : 0);

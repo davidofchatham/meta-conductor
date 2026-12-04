@@ -31,9 +31,8 @@
  *      and must not apply (6b). Every type is a pure applier (FW-39), so the
  *      registry — not a dispatcher constant — is where the exceptions live.
  *   7. (Retired with UNCONVERTED_TYPES — no type owns its apply hooks.)
- *   8. The time-based cron sweep is still registered — outside the handler,
- *      which registers nothing — and ENQUEUES rather than removing
- *      terms itself: a provocation names entities, a pass decides their fate.
+ *   8. Nothing listens on the retired `bws_taxonomy_manager_cleanup` sweep,
+ *      which the date window left in FW-3.
  *   9. Each pass runs exactly its own types: `owns()` asks the descriptor's
  *      `pass()` (not `kind()`: the field copy is authored in the Auto-Set list
  *      and run by the format pass), the pass filters through it, no dispatcher
@@ -457,63 +456,15 @@ foreach ($handler_files as $type => $handler_file) {
     }
 }
 
-// --- 8. The time-based cron sweep enqueues, and is still registered --------
-// The sweep is the one provocation that is neither a hook the dispatcher owns
-// nor a user action, and converting it (#61) moved its registration OUT of the
-// handler — group 6 above would otherwise have flagged it. Two things can now
-// break silently. It can stop being registered at all, which retires the whole
-// expiry behaviour with nothing to observe but terms that never go away. Or it
-// can quietly go back to removing terms itself, which puts one rule on a
-// private execution path outside any pass again — the exact defect the
-// conversion removed, and invisible because the end state for that ONE rule is
-// the same.
-$sweep_hook   = 'bws_taxonomy_manager_cleanup';
-$sweep_method = 'cleanup_expired_rules';
-
-if (isset($descriptors['terms_from_date_window'])) {
-    $manager_file = $root . '/includes/class-taxonomy-manager.php';
-    if (!is_file($manager_file)) {
-        $errors[] = 'includes/class-taxonomy-manager.php missing — cannot verify the time-based sweep is registered.';
-    } elseif (!preg_match(
-        '/add_action\(\s*[\'"]' . preg_quote($sweep_hook, '/') . '[\'"].*?[\'"]' . preg_quote($sweep_method, '/') . '[\'"]/s',
-        $strip_comments((string) file_get_contents($manager_file))
-    )) {
-        $errors[] = sprintf(
-            'The %s sweep is not registered in TaxonomyManager — a converted TermsFromDateWindowHandler registers nothing itself, so the daily expiry sweep would run nowhere.',
-            $sweep_hook
-        );
-    }
-
-    $tb_file = $root . '/includes/handlers/class-terms-from-date-window-handler.php';
-    if (!is_file($tb_file)) {
-        $errors[] = 'class-terms-from-date-window-handler.php missing.';
-    } elseif (!preg_match(
-        '/function\s+' . preg_quote($sweep_method, '/') . '\s*\([^)]*\)\s*\{(.*?)\n    \}/s',
-        $strip_comments((string) file_get_contents($tb_file)),
-        $swm
-    )) {
-        $errors[] = sprintf('%s() not found on TermsFromDateWindowHandler.', $sweep_method);
-    } else {
-        $body = $swm[1];
-        if (!preg_match('/->mark_dirty\(/', $body)) {
-            $errors[] = sprintf('%s() does not mark the posts it selects dirty — the sweep must ENQUEUE, not execute (#61).', $sweep_method);
-        }
-        if (!preg_match('/->drain\(/', $body)) {
-            $errors[] = sprintf(
-                '%s() does not drain — a caller that provokes the sweep and reads terms back in the same request would see pre-pass state.',
-                $sweep_method
-            );
-        }
-        foreach (['remove_terms_from_post', 'apply_terms_to_post', 'apply_date_window_rule'] as $effect) {
-            if (preg_match('/\b' . $effect . '\s*\(/', $body)) {
-                $errors[] = sprintf(
-                    '%s() calls %s() — the sweep selects posts; what happens to them is the pass\'s job, or one rule runs outside any pass and out of authored order (#61).',
-                    $sweep_method,
-                    $effect
-                );
-            }
-        }
-    }
+// --- 8. Nothing sweeps the date window yet ---------------------------------
+// FW-3 took the type off the shared daily `bws_taxonomy_manager_cleanup` event:
+// its expired-rule selection cannot express a phase change. Until the type gets
+// its own sweep, no listener may come back on the old hook.
+$manager_file = $root . '/includes/class-taxonomy-manager.php';
+if (!is_file($manager_file)) {
+    $errors[] = 'includes/class-taxonomy-manager.php missing — cannot verify the retired sweep stays unregistered.';
+} elseif (str_contains($strip_comments((string) file_get_contents($manager_file)), 'bws_taxonomy_manager_cleanup')) {
+    $errors[] = 'TaxonomyManager registers a listener on the retired bws_taxonomy_manager_cleanup sweep.';
 }
 
 // --- 6b. An allow-listed hook must actually be a CAPTURE -------------------

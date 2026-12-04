@@ -73,10 +73,8 @@ final class TermsFromTriggerTermRules extends RuleType {
      * `target_term_id` ([N] single-value array), `bidirectional`. Renaming
      * any of them would orphan live rows' values at sanitize.
      *
-     * `target_term_id` is shared with the date window — identical field,
-     * identical meaning, and subfield ids must be unique in the repeater
-     * (H11), so it is declared ONCE, in `TermRulesConfig`'s shared frame, and
-     * listed in `reads_shared_fields()` by both.
+     * `target_term_id` is declared in `TermRulesConfig`'s shared frame and
+     * listed in `reads_shared_fields()`.
      *
      * @since 0.8.0
      * @return array[]

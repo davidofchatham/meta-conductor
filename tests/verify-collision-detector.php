@@ -160,10 +160,11 @@ $pairs = fn(array $found) => array_map(fn($f) => [$f['a']['index'], $f['b']['ind
 // row with every target-naming field filled, must name exactly one scheme.
 
 $desc = fn(string $type) => Registry::get($type);
-$full = ['taxonomy' => 'mc_topic', 'target_term_id' => 21, 'post_type' => 'mc_item', 'post_types' => ['mc_item'], 'target_field' => 'field_mc_x', 'source_field' => 'field_mc_x'];
+$full = ['taxonomy' => 'mc_topic', 'target_term_id' => 21, 'post_type' => 'mc_item', 'post_types' => ['mc_item'], 'target_field' => 'field_mc_x', 'source_field' => 'field_mc_x',
+    'actions' => [['slot' => 'during', 'term' => [21]]]];
 
 foreach (Registry::all() as $type => $descriptor) {
-    $key = $descriptor->target_key(['type' => $type] + $full);
+    $key = $descriptor->target_keys(['type' => $type] + $full)[0] ?? null;
     $check("$type resolves to a target scheme",
         is_string($key) && in_array(explode('|', $key)[0], ['taxonomy', 'term', 'fields', 'field'], true));
 }
@@ -178,8 +179,10 @@ $check('the related-post type keys on its taxonomy, whichever the relationship',
 
 // The gap the #65 comment names: neither term-pairing type HAS a taxonomy
 // subfield, so keying on `taxonomy` would resolve nothing for either.
-$check('a date-window rule keys on its target TERM, not a taxonomy',
-    $desc('terms_from_date_window')->target_key(['target_term_id' => 21]) === 'term|21');
+$check('a date-window rule keys on each action TERM once, not a taxonomy',
+    $desc('terms_from_date_window')->target_keys(['actions' => [
+        ['slot' => 'before', 'term' => [21]], ['slot' => 'during', 'term' => [22]], ['slot' => 'after', 'term' => [21]],
+    ]]) === ['term|21', 'term|22']);
 $check('a related-term rule keys on its target term',
     $desc('terms_from_trigger_term')->target_key(['target_term_id' => 22]) === 'term|22');
 $check('the FormTokenField [N] shape, projected, resolves to the same key',
@@ -191,8 +194,8 @@ $check('a format rule keys on the fields it writes',
 
 $check('a row with no taxonomy picked resolves nothing',
     $desc('terms_from_term_hierarchy')->target_key([]) === null);
-$check('a row with no target term picked resolves nothing',
-    $desc('terms_from_date_window')->target_key(['target_term_id' => 0]) === null);
+$check('a row with no action term picked resolves nothing',
+    $desc('terms_from_date_window')->target_keys(['actions' => [['slot' => 'during', 'term' => []]]]) === []);
 $check('untyped rows take no part in the scan',
     $scan($KIND_TERM, [
         ['type' => '', 'taxonomy' => 'mc_topic'],
@@ -437,15 +440,15 @@ $check('a disabled count rule does not warn',
 
 // --- 6. #69 — two date windows on one term cancel. --------------------------
 //
-// The mc-rules fixture's ready-made case: time_based[1] (expired) and [2]
+// The mc-rules fixture's ready-made case: time_based[1] (past) and [2]
 // (future) both target topic-archived, both scoped to mc_item.
 
 $s69 = [
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'start_date' => '2020-01-01', 'end_date' => '2020-12-31', 'target_term_id' => 21,
+     'start_date' => '2020-01-01', 'end_date' => '2020-12-31', 'actions' => [['slot' => 'during', 'term' => [21]]],
      'row_title' => 'Archive window (expired)'],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'start_date' => '2099-01-01', 'end_date' => '2099-12-31', 'target_term_id' => 21,
+     'start_date' => '2099-01-01', 'end_date' => '2099-12-31', 'actions' => [['slot' => 'during', 'term' => [21]]],
      'row_title' => 'Archive window (future)'],
 ];
 $found69 = $scan($KIND_TERM, $s69);
@@ -466,7 +469,7 @@ $check('#69: changing only the date window does NOT clear it',
 
 // Changing the target term does.
 $s69_retarget = $s69;
-$s69_retarget[1]['target_term_id'] = 22;
+$s69_retarget[1]['actions'][0]['term'] = [22];
 $check('#69: changing one rule\'s target term clears it',
     $scan($KIND_TERM, $s69_retarget) === []);
 
@@ -515,7 +518,7 @@ $s_nested = [
     ['type' => 'restrict_terms_by_level', 'enabled' => true, 'taxonomy' => 'mc_topic',
      'post_types' => ['mc_item'], 'restriction_mode' => 'deepest_only', 'row_title' => 'Deepest level'],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'Archive window'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'Archive window'],
 ];
 $check('a taxonomy-wide rule is not paired with a term rule inside it (deferred)',
     $scan($KIND_TERM, $s_nested) === []);
@@ -541,11 +544,11 @@ $check('a half-authored row is unfinished, not colliding',
 // took no part in the scan.
 $s_three = [
     ['type' => 'terms_from_date_window', 'enabled' => false, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'off'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'off'],
     $s69[0],
     $s69[1],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'third'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'third'],
 ];
 $check('every contending pair is reported once',
     $pairs($scan($KIND_TERM, $s_three)) === [[1, 2], [1, 3], [2, 3]]);
