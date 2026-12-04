@@ -84,7 +84,7 @@ Model decision: build the storage shape and handler as the **general** model, no
 
 Progress: Scoping. Absorbs the "post expires N after its date field" pattern and the previously planned date-based taxonomy rule, folded in rather than built as a separate type. Storage settled: Options, normalized through the canonical-shape adapter, no dot-notation — **not** gated on CPT and not migrating to CPT (see *Model decision* above). Since the ordered list shipped in 0.8.0 this is a `type` within `term_rules`, not its own array. Scoping grill closed 2026-12-04: the type keeps the id `terms_from_date_window` and changes in place with no migration, because the Date Window rule is not in real use. Terms are its only effect; the status effect split out to FW-76. Decisions are in the detail home and [CONTEXT.md](../CONTEXT.md).
 
-Open: the spec is written; tickets are not. The first ticket is a probe that a nested `actions` repeater renders, saves and survives `sweep-58-roundtrip.php` inside a `term_rules` row; if it fails, actions fall back to flat subfields and a later builder needs a migration. The shipped Date Window never sweeps a window *opening*: its cron selects only posts already holding the term after the end has passed, so a post gains the term on open only when saved or applied. FW-3's own two-tier sweep fixes that, and no issue is filed for it. The dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
+Open: spec and 11 tickets written (`temporal-rule/01`–`11`), none built. Ticket 01 is a probe that a nested `actions` repeater renders, saves and survives `sweep-58-roundtrip.php` inside a `term_rules` row; if it fails, actions fall back to flat subfields and a later builder needs a migration. The shipped Date Window never sweeps a window *opening*: its cron selects only posts already holding the term after the end has passed, so a post gains the term on open only when saved or applied. FW-3's own two-tier sweep fixes that, and no issue is filed for it. The dispatcher contract is already met by the Date Window rule it evolves: since #61 that handler exposes `apply_to_post()`, registers no hooks of its own, and its cron sweep (`expired_rule_posts()`) only selects candidate posts and hands them to the dispatcher ([architecture.md](architecture.md) invariant 17). Keep it that way — the before/during/after states add boundaries the sweep must select on, not a second write path. It also inherits FW-37: the filter gate governs removal as well as apply, and a malformed configured boundary makes the rule inert.
 
 Before closing: move the *Model decision* and its **Rejected** list out of this row into [storage-model.md](storage-model.md), leaving a one-line pointer here; then update the `docs/adr/README.md` 0001 row, which cites this row as the decision's home.
 
@@ -810,7 +810,7 @@ Open:
 - **Three decisions before any code:** whether PHPUnit runs in CI (there is no test workflow today — only `claude.yml`, `claude-code-review.yml`, `release.yml`) or stays a local gate like H1–H14; whether WP calls are stubbed or a WP test bootstrap is pulled in (the former keeps the suite runnable on bare host PHP like the existing harnesses, the latter is a far heavier dependency); and whether the plain-PHP harnesses stay — they should, since several are *source-inspection* checks that PHPUnit fits poorly.
 - **Scope when it lands:** `require-dev` on PHPUnit plus a `/tests export-ignore` check so nothing new reaches the ZIP. Note the helpers are no longer uniform — four of the five now read the unified repeater's rows, while `snapshot_claim_override_labels` still reads the General tab's per-taxonomy default; fixtures must reflect that split rather than assume one shape.
 
-Blocked by: —  •  Interacts with: FW-20
+Blocked by: —  •  Interacts with: FW-20, FW-77
 
 #### FW-45 — Assess Wireframe 1.1 features
 
@@ -840,6 +840,30 @@ Progress: Not started. Raised in the 2026-11-12 FW-63 grilling session, which le
 Open: the cron hook is persisted state, so renaming it needs an upgrade step that clears the old scheduled event and schedules the new one (the transients expire on their own). Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
 
 Blocked by: —  •  Interacts with: FW-63 (closed)
+
+#### FW-77 — CI runs the static gates
+
+The `tests/*.php` gates (H1–H17 and the unnumbered ones) run only when someone remembers to; CI runs only the private-citation guard and there is no pre-commit hook. Every gate needs only host PHP and the committed `vendor/`, so a CI job can loop them on push and PR.
+
+Detail home: `.scratch/retro-2026-12-04/handoff.md` §A.
+
+Progress: Not started. Raised in the 2026-12-04 FW-3 retro.
+
+Open: which gates, if any, assume a local path or sibling repo and need an explicit skip; whether the job becomes a required check.
+
+Blocked by: —  •  Interacts with: FW-27, FW-78
+
+#### FW-78 — Lint the future-work tracker's mechanical rules
+
+The *Maintenance* rules for this file that a script can check — id order within a section, `Interacts with:` recorded on both sides, ids never reused, typed `Blocked by:` — are enforced by hand. A script beside the citation guard, run in the same CI job with a planted-violation self-test, would catch them.
+
+Detail home: `.scratch/retro-2026-12-04/handoff.md` §B.
+
+Progress: Not started. Raised in the 2026-12-04 FW-3 retro.
+
+Open: the file already has one ordering exception (FW-75 sits among lower ids under Rule types); fix it or exempt it, and settle whether the rule is strict id order or "append at the end of the section".
+
+Blocked by: —  •  Interacts with: FW-77
 
 ---
 
