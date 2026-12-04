@@ -20,6 +20,9 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /** The phases, in time order. Each is also the slot of a whole-phase action. */
     public const PHASES = ['before', 'during', 'after'];
 
+    /** Fallback duration units. */
+    public const UNITS = ['minutes', 'hours', 'days'];
+
     /**
      * Pure applier: no hooks (#61). `TermDispatcher` owns the trigger union, so
      * registering one here would run this handler's rules twice — once out of
@@ -87,12 +90,13 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /**
      * Read adapter: a stored row as the canonical rule `evaluate()` takes.
      *
-     * Each action's `slot` becomes `{phase, interval}`; a null interval is the
-     * whole phase. An action with no term, or a slot not known here, is
-     * dropped: Wireframe applies no `required` check to nested rows, so
-     * unfinished ones are stored.
+     * An absent boundary source is `typed`, an absent missing-boundary policy
+     * is collapse. Each action's `slot` becomes `{phase, interval}`; a null
+     * interval is the whole phase. An action with no term, or a slot not known
+     * here, is dropped: Wireframe applies no `required` check to nested rows,
+     * so unfinished ones are stored.
      *
-     * @return array{start:array{date:mixed,time:mixed},end:array{date:mixed,time:mixed},actions:array<int,array{phase:string,interval:null,term:int}>}
+     * @return array{start:array{source:mixed,date:mixed,time:mixed},end:array{source:mixed,date:mixed,time:mixed},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:null,term:int}>}
      */
     public static function canonical(array $row): array {
         $actions = [];
@@ -107,11 +111,18 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         }
 
         $boundary = static fn(string $side): array => [
-            'date' => $row[$side . '_date'] ?? '',
-            'time' => $row[$side . '_time'] ?? '',
+            'source' => ($row[$side . '_source'] ?? '') ?: 'typed',
+            'date'   => $row[$side . '_date'] ?? '',
+            'time'   => $row[$side . '_time'] ?? '',
         ];
 
-        return ['start' => $boundary('start'), 'end' => $boundary('end'), 'actions' => $actions];
+        return [
+            'start'    => $boundary('start'),
+            'end'      => $boundary('end'),
+            'derive'   => ($row['missing_boundary'] ?? '') === 'derive',
+            'fallback' => ['amount' => $row['fallback_amount'] ?? '', 'unit' => $row['fallback_unit'] ?? ''],
+            'actions'  => $actions,
+        ];
     }
 
     /**
@@ -122,20 +133,23 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * is already in the later phase. A term any active action applies is wanted
      * once; the rest of the space is removed.
      *
-     * Null when the window is malformed, which makes the rule INERT (FW-37):
-     * a boundary missing or not a real date / `HH:MM`, or a start that does not
-     * come before the end. The boundaries are rule configuration, so that is an
-     * authoring slip and must not strip terms.
+     * A boundary whose source is `none` is missing: see `range()` for what the
+     * missing-boundary policy makes of the other one.
+     *
+     * Null when there is no timeline, which leaves every post untouched: both
+     * boundaries missing, or a malformed window, which makes the rule INERT
+     * (FW-37). The boundaries are rule configuration, so an authoring slip must
+     * not strip terms.
      *
      * @param array $rule `canonical()` output.
      * @return array{phase:string,wanted:int[],remove:int[]}|null
      */
     public static function evaluate(array $rule, \DateTimeInterface $now, \DateTimeZone $tz): ?array {
-        $start = self::instant($rule['start'], false, $tz);
-        $end   = self::instant($rule['end'], true, $tz);
-        if (!$start || !$end || $start >= $end) {
+        $range = self::range($rule, $tz);
+        if (!$range) {
             return null;
         }
+        [$start, $end] = $range;
         $phase = self::PHASES[$now < $start ? 0 : ($now < $end ? 1 : 2)];
 
         $space = $wanted = [];
@@ -154,18 +168,86 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     }
 
     /**
-     * A typed boundary as an instant in `$tz`. With no time it covers the whole
-     * day: a start is the day's first instant, an end the next day's.
+     * A canonical rule's window as `[start, end)` instants, or null.
+     *
+     * With one boundary missing, *derive* puts the other end a fallback
+     * duration away from the present one. *Collapse* runs the present one
+     * alone, over its own span: a date covers that day, and an instant gives an
+     * empty range, so only before and after exist.
+     *
+     * Null: both missing; a present boundary that is not typed, or not a real
+     * date / `HH:MM`; two boundaries whose start does not come before the end;
+     * or *derive* needing a fallback duration that is not a positive whole
+     * number of a known unit.
+     *
+     * @return \DateTimeImmutable[]|null
      */
-    private static function instant(array $boundary, bool $is_end, \DateTimeZone $tz): ?\DateTimeImmutable {
-        ['date' => $date, 'time' => $time] = $boundary;
+    private static function range(array $rule, \DateTimeZone $tz): ?array {
+        $spans = [];
+        foreach (['start', 'end'] as $side) {
+            if ($rule[$side]['source'] !== 'none') {
+                $spans[$side] = self::span($rule[$side], $tz);
+                if (!$spans[$side]) {
+                    return null;
+                }
+            }
+        }
+        if (count($spans) === 2) {
+            $range = [$spans['start'][0], $spans['end'][1]];
+            return $range[0] < $range[1] ? $range : null;
+        }
+        if (!$spans) {
+            return null;
+        }
+        $lone = reset($spans);
+        if (!$rule['derive']) {
+            return $lone;
+        }
+        $sign   = isset($spans['start']) ? 1 : -1;
+        $anchor = $sign > 0 ? $lone[0] : $lone[1];
+        $other  = self::shift($anchor, $sign, $rule['fallback']);
+        if (!$other) {
+            return null;
+        }
+        return $sign > 0 ? [$anchor, $other] : [$other, $anchor];
+    }
+
+    /**
+     * What a typed boundary covers in `$tz`: with no time the whole day (its
+     * first instant, then the next day's), with a time that one instant twice.
+     * A range starts at a span's first value and ends at its last.
+     *
+     * @return \DateTimeImmutable[]|null
+     */
+    private static function span(array $boundary, \DateTimeZone $tz): ?array {
+        ['source' => $source, 'date' => $date, 'time' => $time] = $boundary;
         // Exact shapes first: `parse_date()` falls back to looser formats.
-        if (!is_string($date) || !is_string($time)
+        if ($source !== 'typed' || !is_string($date) || !is_string($time)
             || !preg_match('/^\d{4}-\d\d-\d\d$/D', $date) || !preg_match('/^(\d\d:\d\d)?$/D', $time)) {
             return null;
         }
         $instant = TokenEngine::parse_date($date . 'T' . ($time ?: '00:00'), $tz);
-        return $instant && $is_end && $time === '' ? $instant->modify('tomorrow') : $instant;
+        if (!$instant) {
+            return null;
+        }
+        return [$instant, $time === '' ? $instant->modify('tomorrow') : $instant];
+    }
+
+    /**
+     * `$from` moved by a duration. Days are calendar days in site time (the
+     * clock time holds across a daylight-saving change); minutes and hours are
+     * fixed lengths.
+     */
+    private static function shift(\DateTimeImmutable $from, int $sign, array $duration): ?\DateTimeImmutable {
+        // The cap keeps a typo from overflowing the seconds arithmetic below.
+        $amount = filter_var($duration['amount'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000000]]);
+        if ($amount === false || !in_array($duration['unit'], self::UNITS, true)) {
+            return null;
+        }
+        if ($duration['unit'] === 'days') {
+            return $from->modify(sprintf('%+d days', $sign * $amount));
+        }
+        return $from->setTimestamp($from->getTimestamp() + $sign * $amount * ($duration['unit'] === 'hours' ? 3600 : 60));
     }
 
     /**

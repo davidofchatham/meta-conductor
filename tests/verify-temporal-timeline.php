@@ -152,6 +152,68 @@ $no_times = h18_row('2026-12-10', '', '2026-12-15', '');
 unset($no_times['start_time'], $no_times['end_time']);
 $case('absent time keys are date-only', $no_times, '2026-12-15 22:00:00', $during);
 
+// --- A lone boundary: the other side's source is "none", policy collapse. ----
+// Wireframe drops the hidden date, but a leftover one must not be read either.
+$lone_start = ['end_source' => 'none'] + h18_row('2026-12-10', '', 'leftover', '');
+$case('lone date-only start: before', $lone_start, '2026-12-09 23:59:59', $before);
+$case('lone date-only start: during that day', $lone_start, '2026-12-10 00:00:00', $during);
+$case('lone date-only start: still during at its last second', $lone_start, '2026-12-10 23:59:59', $during);
+$case('lone date-only start: after', $lone_start, '2026-12-11 00:00:00', $after);
+
+$lone_instant = ['end_source' => 'none'] + h18_row('2026-12-10', '19:00', '', '');
+$case('lone instant: before', $lone_instant, '2026-12-10 18:59:59', $before);
+$case('lone instant: after from that instant, never during', $lone_instant, '2026-12-10 19:00:00', $after);
+
+$lone_end = ['start_source' => 'none', 'missing_boundary' => 'collapse'] + h18_row('', '', '2026-12-15', '');
+$case('collapse missing start: before', $lone_end, '2026-12-14 23:59:59', $before);
+$case('collapse missing start: during the end day', $lone_end, '2026-12-15 12:00:00', $during);
+$case('collapse missing start: after', $lone_end, '2026-12-16 00:00:00', $after);
+$case('collapse ignores a stored fallback: after once the start day ends', ['missing_boundary' => 'collapse', 'fallback_amount' => 3, 'fallback_unit' => 'days'] + $lone_start, '2026-12-11 00:00:00', $after);
+
+$both_none = ['start_source' => 'none', 'end_source' => 'none'] + h18_row('2026-12-10', '', '2026-12-15', '');
+$case('both missing: undated, untouched', $both_none, '2026-12-12 12:00:00', null);
+$case('both missing under derive: still undated', ['missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'days'] + $both_none, '2026-12-12 12:00:00', null);
+
+// --- Derive: the missing boundary is the other one ± the fallback duration. ---
+$derive = static fn(array $row, $amount, string $unit): array
+    => ['missing_boundary' => 'derive', 'fallback_amount' => $amount, 'fallback_unit' => $unit] + $row;
+
+$no_end = $derive($lone_start, 3, 'days');
+$case('derive missing end: during the third day', $no_end, '2026-12-12 23:59:59', $during);
+$case('derive missing end: after three whole days', $no_end, '2026-12-13 00:00:00', $after);
+$case('derive missing end: before is unchanged', $no_end, '2026-12-09 23:59:59', $before);
+
+$no_start = $derive($lone_end, 3, 'days');
+$case('derive missing start: before', $no_start, '2026-12-12 23:59:59', $before);
+$case('derive missing start: three whole days up to the end day', $no_start, '2026-12-13 00:00:00', $during);
+$case('derive missing start: after is unchanged', $no_start, '2026-12-16 00:00:00', $after);
+
+$mins = $derive($lone_instant, '90', 'minutes');
+$case('derive: an instant gets a during phase', $mins, '2026-12-10 20:29:59', $during);
+$case('derive: minutes end it', $mins, '2026-12-10 20:30:00', $after);
+$case('derive: hours before a lone instant end', $derive(['start_source' => 'none'] + h18_row('', '', '2026-12-10', '19:00'), 2, 'hours'), '2026-12-10 17:00:00', $during);
+
+// New York springs forward on 2027-03-14 at 02:00.
+$dst = ['end_source' => 'none'] + h18_row('2027-03-13', '12:00', '', '');
+$case('derive: a day is a calendar day across DST (still during)', $derive($dst, 1, 'days'), '2027-03-14 11:59:59', $during);
+$case('derive: a day is a calendar day across DST (ends at the same clock time)', $derive($dst, 1, 'days'), '2027-03-14 12:00:00', $after);
+$case('derive: 24 hours is a fixed length across DST (still during)', $derive($dst, 24, 'hours'), '2027-03-14 12:59:59', $during);
+$case('derive: 24 hours is a fixed length across DST (end)', $derive($dst, 24, 'hours'), '2027-03-14 13:00:00', $after);
+
+$case('derive with both boundaries present changes nothing', $derive($days, 30, 'days'), '2026-12-16 00:00:00', $after);
+
+foreach ([
+    'no fallback amount'         => $derive($lone_start, '', 'days'),
+    'zero fallback'              => $derive($lone_start, 0, 'days'),
+    'negative fallback'          => $derive($lone_start, -1, 'days'),
+    'fractional fallback'        => $derive($lone_start, '1.5', 'days'),
+    'unknown fallback unit'      => $derive($lone_start, 1, 'weeks'),
+    'unknown boundary source'    => ['end_source' => 'no-such-source'] + $days,
+    'empty date on the one side' => ['end_source' => 'none'] + h18_row('', '', '2026-12-15', ''),
+] as $label => $row) {
+    $case("inert: $label", $row, '2026-12-10 12:00:00', null);
+}
+
 if ($fail) {
     echo "\n$fail of $total cases failed.\n";
     exit(1);

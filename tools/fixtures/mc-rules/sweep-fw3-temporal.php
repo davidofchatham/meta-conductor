@@ -7,6 +7,7 @@
  *            the rule does not name stays, and a post outside the filter is
  *            left alone.
  *   times    Boundaries with a time switch at that time on today's date.
+ *   lone     A rule with only a start date, alone and with a derived end.
  *   apply    The Apply page's batch reconciles existing posts the same way.
  *   unswept  The type is off the shared daily cron.
  *
@@ -17,6 +18,7 @@
  * Usage (one step per eval — rules are read through a request-lifetime memo):
  *   wp eval-file .../sweep-fw3-temporal.php phases
  *   wp eval-file .../sweep-fw3-temporal.php times
+ *   wp eval-file .../sweep-fw3-temporal.php lone
  *   wp eval-file .../sweep-fw3-temporal.php apply
  *   wp eval-file .../sweep-fw3-temporal.php unswept
  *   wp eval-file .../sweep-fw3-temporal.php restore
@@ -151,6 +153,25 @@ switch ( $step ) {
 		mc_assert( 'timed, ended earlier: Past', mc3_slugs( $a ), array( 'archived', 'coastal' ) );
 		break;
 
+	case 'lone':
+		$a    = mc_pid( 'item-solo-a' );
+		$lone = array( 'end_source' => 'none', 'end_date' => '' );
+		$day  = current_datetime()->format( 'Y-m-d' );
+
+		mc3_stage( $a, array( 'topic-coastal' ) );
+		mc3_author( array( array_merge( mc3_rule( 'now', 'now' ), $lone ) ) );
+		mc3_save( $a );
+		mc_assert( "only a start date, {$day}: On now that day", mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+
+		mc3_author( array( array_merge( mc3_rule( '-3 days', 'now' ), $lone ) ) );
+		mc3_save( $a );
+		mc_assert( 'only a start date, three days ago: Past', mc3_slugs( $a ), array( 'archived', 'coastal' ) );
+
+		mc3_author( array( array_merge( mc3_rule( '-3 days', 'now' ), $lone, array( 'missing_boundary' => 'derive', 'fallback_amount' => 7, 'fallback_unit' => 'days' ) ) ) );
+		mc3_save( $a );
+		mc_assert( 'derive a week from that start: On now', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		break;
+
 	case 'apply':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -191,5 +212,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | apply | unswept | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | apply | unswept | restore." );
 }

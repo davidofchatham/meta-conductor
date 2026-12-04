@@ -226,8 +226,8 @@ $check('taxonomy is a required multi-select over the taxonomies, with no placeho
 // --- Gated subfields name only real types, via `in`. ------------------------
 
 // A gate is either the flat `type in [...]` clause, or (FW-61 04) clauses joined
-// by `all` / `any` where every leaf is either that `type in` clause or an
-// `equals` on `relationship`. Anything else is a hand-written condition the
+// by `all` / `any` where every leaf is either that `type in` clause or one of
+// the value clauses listed below. Anything else is a hand-written condition the
 // descriptors do not know about.
 $leaves = function ($c) use (&$leaves): array {
     if (!is_array($c)) { return [null]; }
@@ -256,6 +256,10 @@ foreach ($subfields as $s) {
             }
             $has_type_clause = true;
             $gate_covers     = array_merge($gate_covers, $c['value']);
+        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_equals'
+            // The temporal rule's date and time hide only when their source is none (FW-3).
+            && in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && ($c['value'] ?? null) === 'none') {
+            continue;
         } elseif (!is_array($c)
             || ($c['operator'] ?? '') !== 'equals'
             || !(
@@ -265,6 +269,8 @@ foreach ($subfields as $s) {
                 || (in_array($c['field'] ?? '', ['source_field', 'copy_target'], true) && ($c['value'] ?? null) === '@meta')
                 // The trigger rule's two pickers show for their own Trigger choice (FW-22).
                 || (($c['field'] ?? '') === 'trigger_type' && in_array($c['value'] ?? null, ['term', 'taxonomy'], true))
+                // The temporal rule's fallback duration shows only under derive.
+                || (($c['field'] ?? '') === 'missing_boundary' && ($c['value'] ?? null) === 'derive')
             )) {
             $gated_ok = false;
             break 2;
@@ -275,7 +281,7 @@ foreach ($subfields as $s) {
         break;
     }
 }
-$check('every type-specific subfield gates on `type` with `in` + real types, plus at most a `relationship` equals', $gated_ok);
+$check('every type-specific subfield gates on `type` with `in` + real types, plus at most a known value clause', $gated_ok);
 $check('every offered type owns at least one gated subfield',
     empty(array_diff($TYPES, array_unique($gate_covers))));
 $check('the descriptors\' `when` never reaches Wireframe',
@@ -426,7 +432,8 @@ $check('the row reads identity, subject, source, effect, claim, then limits',
         'conflict_handling', 'limits_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms', 'row_title']));
 $check('the date window reads Source, When, Effect',
     $in_order(['source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
-        'when_heading', 'start_date', 'start_time', 'end_date', 'end_time', 'effect_heading', 'actions', 'row_title']));
+        'when_heading', 'start_source', 'start_date', 'start_time', 'end_source', 'end_date', 'end_time',
+        'missing_boundary', 'fallback_amount', 'fallback_unit', 'effect_heading', 'actions', 'row_title']));
 
 // --- The nested `actions` repeater (FW-3). ----------------------------------
 // Wireframe sanitizes a nested row against ITS subfields, so a missing or
@@ -495,6 +502,10 @@ if (!function_exists('acf_get_field_groups')) {
 // The merged type is checked once per relationship (FW-61 04): the second gate
 // dimension is `relationship`, and flipping it is a save that drops whatever is
 // hidden, so each value gets its own exact set.
+$window_frame = [
+    'type', 'enabled', 'source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
+    'when_heading', 'start_source', 'end_source', 'missing_boundary', 'effect_heading', 'actions', 'row_title',
+];
 $expected_visible = [
     'terms_from_related_post/parent' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_post_type_note',
@@ -523,11 +534,19 @@ $expected_visible = [
         'acf_field_name', 'holder_role', 'reverse_acf_field_name', 'row_title',
     ], function_exists('acf_get_field') ? [] : ['acf_required_note']),
     // No limits_heading: the type heads its own scope fields "Source".
-    'terms_from_date_window' => [
-        'type', 'enabled', 'source_heading', 'post_types', 'post_status',
-        'filter_taxonomies', 'filter_terms', 'when_heading', 'start_date', 'start_time',
-        'end_date', 'end_time', 'effect_heading', 'actions', 'row_title',
-    ],
+    // A row storing no source is typed, so it keeps its dates.
+    'terms_from_date_window' => array_merge($window_frame, [
+        'start_date', 'start_time', 'end_date', 'end_time',
+    ]),
+    'terms_from_date_window/typed+collapse' => array_merge($window_frame, [
+        'start_date', 'start_time', 'end_date', 'end_time',
+    ]),
+    'terms_from_date_window/no-end+derive' => array_merge($window_frame, [
+        'start_date', 'start_time', 'fallback_amount', 'fallback_unit',
+    ]),
+    'terms_from_date_window/no-start+collapse' => array_merge($window_frame, [
+        'end_date', 'end_time',
+    ]),
     'terms_from_term_hierarchy' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_taxonomy_note',
         'post_types', 'post_status',
@@ -571,6 +590,11 @@ foreach ($TYPES as $type) {
         $scenarios["$type/taxonomy"] = [$type, ['trigger_type' => 'taxonomy']];
     } else {
         $scenarios[$type] = [$type, []];
+    }
+    if ($type === 'terms_from_date_window') {
+        $scenarios["$type/typed+collapse"]    = [$type, ['start_source' => 'typed', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
+        $scenarios["$type/no-end+derive"]     = [$type, ['start_source' => 'typed', 'end_source' => 'none', 'missing_boundary' => 'derive']];
+        $scenarios["$type/no-start+collapse"] = [$type, ['start_source' => 'none', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
     }
 }
 

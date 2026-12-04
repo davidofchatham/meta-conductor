@@ -140,6 +140,10 @@ $t = $title([
 $check('times follow their dates', str_starts_with($t, "2026-05-26 09:00\xE2\x80\x932026-05-27 17:00: "));
 $check('action terms named once, in order', str_contains($t, 'Apply Breakers: Term A, Shakers: Grandchild ii to posts'));
 
+// Case 9: a boundary whose source is none leaves its side of the dash empty.
+$t = $title(['actions' => $during, 'start_date' => '2026-05-26', 'end_source' => 'none', 'end_date' => '2026-05-27']);
+$check('source none drops that boundary', str_starts_with($t, "2026-05-26\xE2\x80\x93: "));
+
 // Case 8: no usable action.
 $check('no action term reads (no term)', str_contains($title(['actions' => []]), 'Apply (no term) to posts'));
 
@@ -147,7 +151,7 @@ $check('no action term reads (no term)', str_contains($title(['actions' => []]),
 $u = WireframeBootstrap::snapshot_term_rule_labels(['other' => 1]);
 $check('non-rule payload untouched', $u === ['other' => 1]);
 
-$total = 16;
+$total = 17;
 if ($fail) {
     fwrite(STDERR, "\nTIME-BASED-LABELS FAIL — " . count($fail) . "/$total failed:\n");
     foreach ($fail as $f) { fwrite(STDERR, "  \xE2\x9C\x97 $f\n"); }

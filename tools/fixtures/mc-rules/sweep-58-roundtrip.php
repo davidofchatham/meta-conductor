@@ -229,5 +229,15 @@ $note('probe window keeps all three slots in order',
     array_column($out['actions'] ?? [], 'slot') === ['before', 'during', 'after']);
 $note('probe window keeps the picked term', ($out['actions'][0]['term'] ?? null) == [(string) $any_term]);
 
+// A lone start under derive (FW-3 04): the hidden end date drops, the sources,
+// policy and fallback duration survive.
+$lone = ['start_source' => 'typed', 'end_source' => 'none', 'missing_boundary' => 'derive',
+         'fallback_amount' => 3, 'fallback_unit' => 'hours'] + $probe;
+$out = RepeaterField::sanitize([$lone], $field['args'])[0] ?? [];
+foreach (['start_source', 'start_date', 'start_time', 'end_source', 'missing_boundary', 'fallback_amount', 'fallback_unit'] as $key) {
+    $note("lone probe '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') == $lone[$key]);
+}
+$note('lone probe drops the hidden end date', !isset($out['end_date']) && !isset($out['end_time']));
+
 echo $fail ? "\nSWEEP-58 FAIL: " . count($fail) . " failed\n" : "\nSWEEP-58 OK\n";
 exit($fail ? 1 : 0);

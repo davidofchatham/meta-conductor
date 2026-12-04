@@ -52,7 +52,8 @@ final class TermsFromDateWindowRules extends RuleType {
      * configured date rule — then a sentence:
      *   {start}–{end}: Apply {terms} to {scope}{ with {filter}}
      *   - each boundary is its date, then its time when one is set; the two
-     *     joined by an en dash, no surrounding spaces.
+     *     joined by an en dash, no surrounding spaces. A boundary whose source
+     *     is none leaves its side of the dash empty.
      *   - terms = the action terms in action order, each named once.
      *   - scope = "posts" (all types) or the post-type labels (when restricted).
      *   - filter clause only when set: specific terms → "with {Term, …}";
@@ -61,8 +62,11 @@ final class TermsFromDateWindowRules extends RuleType {
      *        "2026-05-26–2026-05-27: Apply … to Pages with Breakers: Term A"
      */
     public function row_title(array $row): string {
-        $start = trim((string) ($row['start_date'] ?? '') . ' ' . (string) ($row['start_time'] ?? ''));
-        $end   = trim((string) ($row['end_date'] ?? '') . ' ' . (string) ($row['end_time'] ?? ''));
+        $boundary = static fn(string $side): string => ($row[$side . '_source'] ?? '') === 'none'
+            ? ''
+            : trim((string) ($row[$side . '_date'] ?? '') . ' ' . (string) ($row[$side . '_time'] ?? ''));
+        $start = $boundary('start');
+        $end   = $boundary('end');
         $terms = implode(', ', array_filter(array_map([Labels::class, 'term_label'], self::action_terms($row))));
 
         // en dash, no surrounding spaces.
@@ -153,22 +157,41 @@ final class TermsFromDateWindowRules extends RuleType {
                 'content' => '<h3>' . esc_html($title) . '</h3>' . ($note !== '' ? '<p>' . esc_html($note) . '</p>' : ''),
             ],
         ];
-        $date = static fn(string $id, string $label): array => [
-            'id'       => $id,
+        $source = static fn(string $id, string $label): array => [
+            'id'      => $id,
+            'group'   => 'tail',
+            'type'    => 'select',
+            'label'   => $label,
+            'default' => 'typed',
+            'columns' => 12,
+            'args'    => [
+                'options' => [
+                    'typed' => __('Typed on this rule', 'meta-conductor'),
+                    'none'  => __('None', 'meta-conductor'),
+                ],
+            ],
+        ];
+        // "Not none" rather than "typed": a row stored without a source is typed.
+        $typed = static fn(string $side): array => [$side . '_source' => ConfigHelpers::not('none')];
+        $date  = static fn(string $side, string $label): array => [
+            'id'       => $side . '_date',
             'group'    => 'tail',
             'type'     => 'date',
             'label'    => $label,
             'required' => true,
             'columns'  => 6,
+            'when'     => $typed($side),
         ];
-        $time = static fn(string $id, string $label): array => [
-            'id'          => $id,
+        $time = static fn(string $side, string $label): array => [
+            'id'          => $side . '_time',
             'group'       => 'tail',
             'type'        => 'time',
             'label'       => $label,
             'description' => __('Leave empty to count the whole day.', 'meta-conductor'),
             'columns'     => 6,
+            'when'        => $typed($side),
         ];
+        $derive = ['missing_boundary' => 'derive'];
 
         return [
             $heading('source_heading', __('Source', 'meta-conductor'), '', 'body'),
@@ -195,11 +218,55 @@ final class TermsFromDateWindowRules extends RuleType {
                     'options'  => ConfigHelpers::all_term_options(),
                 ],
             ],
-            $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A window that is incomplete, or that does not start before it ends, makes the rule do nothing.', 'meta-conductor')),
-            $date('start_date', __('Start date', 'meta-conductor')),
-            $time('start_time', __('Start time (optional)', 'meta-conductor')),
-            $date('end_date', __('End date', 'meta-conductor')),
-            $time('end_time', __('End time (optional)', 'meta-conductor')),
+            $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A typed date left empty or invalid, or a start that is not before its end, makes the rule do nothing. So does setting both to None.', 'meta-conductor')),
+            $source('start_source', __('Start', 'meta-conductor')),
+            $date('start', __('Start date', 'meta-conductor')),
+            $time('start', __('Start time (optional)', 'meta-conductor')),
+            $source('end_source', __('End', 'meta-conductor')),
+            $date('end', __('End date', 'meta-conductor')),
+            $time('end', __('End time (optional)', 'meta-conductor')),
+            [
+                'id'          => 'missing_boundary',
+                'group'       => 'tail',
+                'type'        => 'select',
+                'label'       => __('Missing date handling', 'meta-conductor'),
+                'description' => __('What to do when only one of the two dates is there. Used alone, a date without a time counts as during for that whole day. A date with a time has only a before and an after, so a "During the window" action never fires on it.', 'meta-conductor'),
+                'default'     => 'collapse',
+                'columns'     => 12,
+                'args'        => [
+                    'options' => [
+                        'collapse' => __('Use the one date alone', 'meta-conductor'),
+                        'derive'   => __('Fill in the missing one from a duration', 'meta-conductor'),
+                    ],
+                ],
+            ],
+            [
+                'id'          => 'fallback_amount',
+                'group'       => 'tail',
+                'type'        => 'number',
+                'label'       => __('Fallback duration', 'meta-conductor'),
+                'description' => __('A missing end is the start plus this. A missing start is the end minus it.', 'meta-conductor'),
+                'default'     => 1,
+                'columns'     => 6,
+                'when'        => $derive,
+                'args'        => ['integer' => true, 'min' => 1],
+            ],
+            [
+                'id'      => 'fallback_unit',
+                'group'   => 'tail',
+                'type'    => 'select',
+                'label'   => __('Unit', 'meta-conductor'),
+                'default' => 'days',
+                'columns' => 6,
+                'when'    => $derive,
+                'args'    => [
+                    'options' => array_combine(TermsFromDateWindowHandler::UNITS, [
+                        __('Minutes', 'meta-conductor'),
+                        __('Hours', 'meta-conductor'),
+                        __('Days', 'meta-conductor'),
+                    ]),
+                ],
+            ],
             $heading('effect_heading', __('Effect', 'meta-conductor')),
             [
                 'id'          => 'actions',

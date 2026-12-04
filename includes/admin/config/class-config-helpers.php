@@ -144,10 +144,20 @@ class ConfigHelpers {
     }
 
     /**
+     * A `when` value meaning "the sibling field is anything but this", so a row
+     * that stores no value for that field still shows the control.
+     *
+     * @return array{not:string}
+     */
+    public static function not(string $value): array {
+        return ['not' => $value];
+    }
+
+    /**
      * `type_gate()` plus an optional second dimension: a `[field => value, …]`
-     * map, every pair of which must hold (`equals`, or `is_not_empty` when the
-     * value is `NOT_EMPTY`, for a control that only means something once a
-     * sibling text field holds a value). A type with several
+     * map, every pair of which must hold (`equals`; `not_equals` for a `not()`
+     * value; or `is_not_empty` when the value is `NOT_EMPTY`, for a control that
+     * only means something once a sibling text field holds a value). A type with several
      * relationships gates a control on `relationship` this way, so no
      * hand-written type list appears and a flip of that value drops the control
      * on save exactly as a change of `type` does.
@@ -155,8 +165,8 @@ class ConfigHelpers {
      * With no `$when` this IS `type_gate()`, so a single-dimension gate keeps its
      * flat `field`/`operator`/`value` shape.
      *
-     * @param string[]             $types Stored type keys the subfield belongs to.
-     * @param array<string,string> $when  Extra value conditions.
+     * @param string[]                    $types Stored type keys the subfield belongs to.
+     * @param array<string,string|array>  $when  Extra value conditions.
      */
     public static function gate(array $types, array $when = []): array {
         $gate = self::type_gate(...$types);
@@ -166,9 +176,11 @@ class ConfigHelpers {
 
         $rules = [$gate];
         foreach ($when as $field => $value) {
-            $rules[] = $value === self::NOT_EMPTY
-                ? ['field' => (string) $field, 'operator' => 'is_not_empty']
-                : ['field' => (string) $field, 'operator' => 'equals', 'value' => $value];
+            $rules[] = match (true) {
+                $value === self::NOT_EMPTY => ['field' => (string) $field, 'operator' => 'is_not_empty'],
+                is_array($value)           => ['field' => (string) $field, 'operator' => 'not_equals', 'value' => $value['not']],
+                default                    => ['field' => (string) $field, 'operator' => 'equals', 'value' => $value],
+            };
         }
 
         return ['all' => $rules];
