@@ -482,6 +482,18 @@ Open: the stored keys are live data for other rule types, so renaming `term_rule
 
 Blocked by: —  •  Interacts with: FW-34, FW-64
 
+#### FW-80 — Trim idle and dead runtime surface
+
+Two pieces of runtime surface do nothing on most sites. The temporal sweep's two cron events are scheduled on every site from `bws_taxonomy_manager_check_version()`, so a site with no `terms_from_date_window` rule still runs the sweep each hour, finds no rule, and writes `bws_mc_temporal_last_run_*`. Four helpers have no runtime caller: `UnifiedHandlerBase::get_all_rules()`, `get_rule()` and `should_process_term()`, and `RuleStorage::get_rule()` (its only caller is `tests/verify-kind-lists.php`).
+
+Detail home: none; this row carries it. Raised in the 2026-12-07 repo audit.
+
+Progress: Not started.
+
+Open: whether `TemporalSweep::schedule()` should `unschedule()` and return when no enabled date-window rule exists (a rule added later reschedules on the next request), or whether the hourly write is cheap enough to keep. The validators (FW-30), the legacy Diagnostics dump (FW-35) and `bws_taxonomy_manager_init()` (FW-64) are left to their own rows.
+
+Blocked by: —  •  Interacts with: FW-30, FW-35, FW-64
+
 ---
 
 ### Admin tools and diagnostics
@@ -514,7 +526,7 @@ Open:
 - **Decide whether a failed rule stays silent at runtime.** A rule whose target term was deleted currently no-ops forever with nothing in the log at default settings. A debug-level line is cheap; a persistent per-row "last pass could not resolve X" is more useful and needs somewhere to store it.
 - **The validators are not uniform.** They were written per handler against the pre-0.8.0 shapes; several predate `post_types` becoming an array and the ordered list. Any surface that shows their output will expose that unevenness, so an audit pass belongs in the same piece of work, not after it.
 
-Blocked by: —  •  Interacts with: FW-29 (closed), FW-35
+Blocked by: —  •  Interacts with: FW-29 (closed), FW-35, FW-80
 
 #### FW-31 — Rule-adjacent Preview / Apply
 
@@ -579,7 +591,7 @@ Open:
 - **Visibility.** Whether the page stays gated behind `WP_DEBUG` / a filter or becomes a normal submenu once it has author-facing content.
 - **Optional-plugin status.** The activation notice no longer warns that Admin Columns Pro is missing (quick-edit integration is simply absent without it); this page is the natural home for that status instead, as an environment section listing each optional integration (Admin Columns Pro, ACF Pro) as active or not and what it enables. The activation notice still carries the ACF Pro warning; decide whether it moves here too.
 
-Blocked by: —  •  Interacts with: FW-30, FW-38
+Blocked by: —  •  Interacts with: FW-30, FW-38, FW-80
 
 #### FW-38 — Whether to finish the title/slug rule's admin feedback
 
@@ -837,7 +849,7 @@ Progress: Not started. Raised in the 2026-11-12 FW-63 grilling session, which le
 
 Open: nothing schedules or listens on the cron hook since FW-3 ticket 03; the version-change, deactivate and uninstall routines in `meta-conductor.php` clear it, and nothing needs rescheduling; FW-3's own sweep (ticket 08) is a separate hook. The transients expire on their own. Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
 
-Blocked by: —  •  Interacts with: FW-3 (closed), FW-63 (closed)
+Blocked by: —  •  Interacts with: FW-3 (closed), FW-63 (closed), FW-80
 
 #### FW-78 — Lint the future-work tracker's mechanical rules
 
