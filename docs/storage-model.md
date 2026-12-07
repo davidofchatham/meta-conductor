@@ -96,6 +96,14 @@ Splitting rules across more options would push the ceiling further out, but the 
 
 ---
 
+## Temporal rule model
+
+The storage shape and handler of `terms_from_date_window` are the **general** model, not a fixed before/during/after machine. A row holds up to two **boundaries** and a list of **actions** (`actions[]`), each applying one term in one **phase**, optionally narrowed by an **offset** from a boundary and optionally **superseding** other terms; one **fallback duration** per rule derives a missing boundary. The settings UI writes only a constrained subset (the seven fixed slots); `TermsFromDateWindowHandler::canonical()` expands each slot to a phase and an interval. A later free action builder adds a custom slot over the same stored `actions[]`, so it needs no migration. The cost is handler logic (within-phase supersedes, phase reconciliation) that only part of the shipped UI exercises. Storage is Options, normalized by that read adapter, with no dot-notation. Two such rules naming one term over overlapping post types may fight, which is a collision ([architecture.md](architecture.md) invariant 19).
+
+**Rejected:** a fixed 3-state model with a migration later (migrating live user data is the expensive, error-prone path); deferring about-to-start / about-to-end to the builder (drops a feature wanted now); provenance (architecture.md invariant 19, *Rejected: provenance*).
+
+---
+
 ## Assignments
 
 > Document the storage decision + reasoning here before implementing any new rule type.
@@ -108,7 +116,7 @@ Splitting rules across more options would push the ceiling further out, but the 
 | `restrict_terms_by_level` | Options | One per taxonomy max |
 | FW-1 ACF post relationship rule *(planned)* | Options | Parent/child relationship config; bounded |
 | `title_slug_from_pattern` | Options *(reassess)* | Named patterns per post type; *can* accumulate, but single-author + bounded-in-practice. Prior ROADMAP marked CPT/Phase-4 — **re-open**: no concurrent authoring; blast radius covered by the version token, not by a page split. CPT only if a real draft/test lifecycle is wanted. |
-| `terms_from_date_window` | Options *(reassess)* | Schedule rules *can* multiply, but single-author. Same re-open as `title_slug_from_pattern`. |
+| `terms_from_date_window` | Options | A row type in `term_rules` with a nested `actions` repeater; per-post dates live on the posts, so rule count stays bounded. See [Temporal rule model](#temporal-rule-model). |
 | `field_from_pattern` | **Options** (a row type in `format_rules`) | Computed-field recipes; bounded per site, single author, no draft/test lifecycle. A CPT's entity chrome buys nothing here, and the ordered list is what lets a title rule read a field rule's output. |
 | FW-8 Set terms from the acting user *(planned; UBT)* | **Options** | **Changed from CPT.** Role/user = *target*, not owner → single author, no concurrent writes. Per-user explosion solved by [indirection](#the-indirection-escape-hatch) (profile field + one rule), not N rules. CPT's entity chrome (author/date/trash) explicitly unwanted. Wireframe panel preferred over CPT editor. See [FW-8](future-work.md#fw-8--set-terms-from-the-acting-user-user-based-term-setting--restriction). |
 

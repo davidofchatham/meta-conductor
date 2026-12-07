@@ -424,20 +424,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
     ACF-mirror-lag bounce *and* distinguishes a remove-then-re-add in the same
     request, which the pre-#62 blanket exclude list could not.
 
-    **A second question live state cannot answer: which terms did the author just
-    add?** *Term count limit* needs it to keep the editor's choice over an older
-    term when a post exceeds the cap. `RestrictTermCountHandler` captures it on
-    `set_object_terms` as `new − old` term IDs per object and taxonomy. It
-    records only writes made OUTSIDE a pass (`TermDispatcher::any_pass_active()`),
-    so a term another rule adds above the count rule is rule output, not the
-    author's edit, and the authored rule order still decides. The memo is
-    request-lifetime instance state, read by the applier and never consumed, so a
-    second pass in the same request picks the same survivors. It is NOT
-    provenance and does not reopen invariant 19: nothing is persisted. With no
-    delta (bulk apply, the daily cron, a save that touched no terms, a field-only
-    ACF write) selection falls back to the deepest terms, then the lowest term
-    ID. `Core\TermCountSurvivors::select()` is the pure function that owns that
-    ordering.
+    **A second question live state cannot answer: which terms did the author just add?** *Term count limit* needs it to keep the editor's choice over an older term when a post exceeds the cap. `RestrictTermCountHandler` captures it on `set_object_terms` as `new − old` term IDs per object and taxonomy. It records only writes made OUTSIDE a pass (`TermDispatcher::any_pass_active()`), so a term another rule adds above the count rule is rule output, not the author's edit, and the authored rule order still decides. The memo is request-lifetime instance state, read by the applier and never consumed, so a second pass in the same request picks the same survivors. It is NOT provenance and does not reopen invariant 19: nothing is persisted. With no delta (bulk apply, a cron sweep, a save that touched no terms, a field-only ACF write) selection falls back to the deepest terms, then the lowest term ID. `Core\TermCountSurvivors::select()` is the pure function that owns that ordering.
 
     **Rejected** (the lock, trigger and queue bullets above carry their own reasons: a request-scoped lock, a per-taxonomy lock, trigger-filtered passes, and per-handler guards kept as defence in depth):
 
@@ -542,6 +529,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
       term that each remove it (#69, the mutual annihilation that is the cost of
       retroactive ownership — see *Rejected: provenance* below) say so. Two format rules on one post
       type say the lower one never runs.
+    - **Two temporal rules reading different date fields do not pair.** Each is gated to the posts holding its own keys, so a shared term is not contended; the conditions and the case accepted unreported are in CONTEXT.md → **Boundary-key disjointness**. This is the one gate the detector reads.
     - **Two surfaces, one detector.** `settings_saved` — and `settings_reset`,
       which wipes the very rules a stored finding names — recompute from storage
       and persist into the detector's own option, rendered as the notice leading

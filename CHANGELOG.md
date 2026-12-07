@@ -7,14 +7,25 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Before, during and after.** A *Set terms from dates* rule can apply different terms before its window, during it and after it, from one list of actions.
+- **Dates from each post.** A start or end can be typed on the rule, with an optional time of day, or read from each post's ACF date or date-time field or from a meta key. All dates and times are in the site timezone.
+- **Near-boundary actions and *Supersedes*.** Four more action slots apply a term shortly before or after the start or the end, by a number of minutes, hours or days. *Supersedes* lets one action remove another's term while it is active, so *Starting soon* can displace *Upcoming*.
+- **Missing dates, all-day posts and presets.** *Missing date handling* either uses the one date alone or fills in the other from a duration. An all-day meta key makes both dates cover whole days. The *Pie Calendar* source preset reads that plugin's start, end, all-day and event values; other calendar plugins can register one through the `meta_conductor_temporal_source_presets` filter.
+- **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) and the next run continues.
+
 ### Changed
 
-- **A *Set terms from a date window* rule's taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched, and a post that left the filters mid-window kept the term until then. Now a post that leaves the filters keeps the term, as a post that leaves the rule's *Post status* limit already does, and the daily cleanup skips posts outside the filters. A rule with no filter behaves as before. No stored shape changes.
+- **Breaking: *Set terms from a date window* is now *Set terms from dates*, and existing rules need their terms re-entered.** The single target term is replaced by *Actions*. A saved rule keeps its dates but has no actions, so it does nothing until you add one; a *During the window* action gives the old effect, and *Apply to Existing Posts* brings posts already inside or past a window up to date. Nothing is converted. See the upgrade note in readme.txt.
+- **The rule owns every term its actions name.** Each time it runs on a post it adds the terms of the active actions and removes the others, whoever applied them.
+- **Its taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched. A post that leaves the filters now keeps what it holds, as a post that leaves the rule's *Post status* limit does.
+- **The collision check no longer pairs two date rules that read every date from different post fields**, even when they name the same term.
 
 ### Fixed
 
 - **An impossible date-time written as `YYYY-MM-DDTHH:MM` (with or without seconds) no longer rolls over to a later date.** A value such as `2026-02-30T10:00` now reads as no date, so a date token over it renders empty. Before, it rendered as 2 March. No stored shape changes.
-- **A date-window rule with an incomplete or invalid window does nothing.** If a start or end date is missing, is not a real date, or the start falls after the end, the rule neither adds nor removes its term, on save or in the daily cleanup. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires both dates, so this affects only hand-written or imported rules. No stored shape changes.
+- **A date rule with an incomplete or invalid window does nothing.** If a typed date is missing or is not a real date, or a typed start is not before its typed end, the rule neither adds nor removes any term, on save or in a sweep. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires a typed date, so a missing one comes only from a hand-written or imported rule.
 
 ## [0.12.0] — 2026-11-19
 
