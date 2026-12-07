@@ -88,7 +88,7 @@ Open: spec and 11 tickets written (`temporal-rule/01`–`11`), 01–05 built. Ti
 
 Before closing: move the *Model decision* and its **Rejected** list out of this row into [storage-model.md](storage-model.md), leaving a one-line pointer here; then update the `docs/adr/README.md` 0001 row, which cites this row as the decision's home.
 
-Blocked by: —  •  Interacts with: FW-9, FW-25, FW-64, FW-76
+Blocked by: —  •  Interacts with: FW-9, FW-25, FW-64, FW-76, FW-79
 
 #### FW-6 — Document classes from terms/fields
 
@@ -407,6 +407,20 @@ Progress: Not started. Split out of FW-3 on 2026-12-04 so the temporal rule ship
 Open: a status is a scalar, so a rule that owns it without provenance has no way to tell a status it set from one an editor chose, and so no safe way to revert it when a phase says hands-off. The driving scenario may want a weaker claim than terms get, because an editor can fix a status by hand.
 
 Blocked by: `row:FW-9`, `decision:claim over a scalar status without provenance`  •  Interacts with: FW-3, FW-25
+
+#### FW-79 — Apply a term while any of several date windows is open
+
+One term driven by more than one date window on the same post, held while any of them calls for it (for example "Active" during an event or during its registration). Today each temporal rule removes the terms it names when it is not applying them, so for a post dated under two such rules the lower rule decides.
+
+Axes: basis **ambient** ("now"), effect target **terms** (set-valued), jurisdiction the terms the actions name, claim owning.
+
+Detail home: [CONTEXT.md](../CONTEXT.md) (**Boundary-key disjointness**) and [architecture.md](architecture.md) invariant 19.
+
+Progress: Not started. Raised building FW-3 on 2026-12-07; expected to be rare.
+
+Open: whether one rule takes several windows or rules sharing a term combine their answers. The second changes who owns a term.
+
+Blocked by: —  •  Interacts with: FW-3
 
 ### Correctness, Consistency, Architecture
 

@@ -389,7 +389,7 @@ final class TermsFromDateWindowRules extends RuleType {
                 'group'       => 'tail',
                 'type'        => 'repeater',
                 'label'       => __('Actions', 'meta-conductor'),
-                'description' => __('The rule owns every term named here. Each time it runs on a post, it adds the terms of the actions active at that moment and removes the others, whoever applied them. An action with no term, or a "shortly" action with no duration, is ignored.', 'meta-conductor'),
+                'description' => __('The rule owns every term named here. Each time it runs on a post, it adds the terms of the actions active at that moment and removes the others, whoever applied them. An action with no term, or a "shortly" action with no duration, is ignored. If a post has dates for two rules that name the same term, the lower rule decides, even when no collision is reported.', 'meta-conductor'),
                 'columns'     => 12,
                 'args'        => [
                     'sortable'      => true,
