@@ -29,6 +29,7 @@ if (!function_exists('esc_html'))   { function esc_html($t) { return $t; } }
 if (!function_exists('esc_html__')) { function esc_html__($t, $d = 'default') { return $t; } }
 if (!function_exists('add_action')) { function add_action() {} }
 if (!function_exists('add_filter')) { function add_filter() {} }
+if (!function_exists('apply_filters')) { function apply_filters($hook, $value) { return $value; } }
 if (!function_exists('is_wp_error')){ function is_wp_error($t) { return false; } }
 
 $GLOBALS['__pt'] = [
@@ -148,6 +149,11 @@ $check('source none drops that boundary', str_starts_with($t, "2026-05-26\xE2\x8
 $t = $title(['actions' => $during, 'start_source' => 'acf', 'start_acf_field' => 'event:event_start:field_aaa', 'end_source' => 'meta', 'end_meta' => '_event_end']);
 $check('field boundaries are named', str_starts_with($t, "event_start\xE2\x80\x93_event_end: "));
 
+// Case 11: a source preset is named instead of its keys; an unknown one by its id.
+$t = $title(['actions' => $during, 'source_preset' => 'pie_calendar', 'start_date' => '2026-05-26']);
+$check('a preset is named by its label', str_starts_with($t, 'Pie Calendar: Apply '));
+$check('an unknown preset is named by its id', str_starts_with($title(['actions' => $during, 'source_preset' => 'gone_cal']), 'gone_cal: Apply '));
+
 // Case 8: no usable action.
 $check('no action term reads (no term)', str_contains($title(['actions' => []]), 'Apply (no term) to posts'));
 
@@ -155,7 +161,7 @@ $check('no action term reads (no term)', str_contains($title(['actions' => []]),
 $u = WireframeBootstrap::snapshot_term_rule_labels(['other' => 1]);
 $check('non-rule payload untouched', $u === ['other' => 1]);
 
-$total = 18;
+$total = 20;
 if ($fail) {
     fwrite(STDERR, "\nTIME-BASED-LABELS FAIL — " . count($fail) . "/$total failed:\n");
     foreach ($fail as $f) { fwrite(STDERR, "  \xE2\x9C\x97 $f\n"); }

@@ -25,6 +25,9 @@ if (!defined('ABSPATH')) {
 }
 define('BWS_META_CONDUCTOR_PATH', dirname(__DIR__) . '/');
 
+// The preset map runs through a filter; nothing is hooked here.
+if (!function_exists('apply_filters')) { function apply_filters($hook, $value) { return $value; } }
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/autoload.php';
 
@@ -408,6 +411,64 @@ foreach ([
         $fail++;
         echo "FAIL  mutual supersedes: $label\n";
     }
+}
+
+// --- All-day override: a truthy flag makes both boundaries whole days. ------
+$timed_pair = ['start' => $read('2026-12-10T19:00:00', 'datetime'), 'end' => $read('2026-12-12T00:00:00', 'datetime')];
+$case('all-day off: a date-time end is an instant', $acf_row, '2026-12-12 12:00:00', $after, $timed_pair);
+$case('all-day on: the start opens at the first instant of its day', $acf_row, '2026-12-10 00:00:00', $during, ['allday' => '1'] + $timed_pair);
+$case('all-day on: the end covers its whole day', $acf_row, '2026-12-12 23:59:59', $during, ['allday' => '1'] + $timed_pair);
+$case('all-day on: after once the end day is over', $acf_row, '2026-12-13 00:00:00', $after, ['allday' => '1'] + $timed_pair);
+foreach (['empty' => '', 'zero' => '0', 'false' => false, 'null' => null] as $label => $flag) {
+    $case("all-day flag $label reads false", $acf_row, '2026-12-12 12:00:00', $after, ['allday' => $flag] + $timed_pair);
+}
+$case('all-day on: a typed time is dropped too', ['end_source' => 'none'] + h18_row('2026-12-10', '19:00', '', ''), '2026-12-10 12:00:00', $during, ['allday' => '1']);
+$case('all-day on: a lone instant gets its whole day', $acf_row, '2026-12-10 23:59:59', $during, ['allday' => '1', 'start' => $read('2026-12-10T19:00', 'datetime')]);
+
+// --- Source presets: keys and declared type supplied at read time. ----------
+$presets = [
+    'pie_calendar' => H::PRESETS['pie_calendar'],
+    'day_cal'      => ['label' => 'Day Cal', 'start_key' => '_dc_from', 'end_key' => '_dc_to', 'allday_key' => '', 'event_key' => '', 'value_type' => 'date'],
+];
+$total++;
+$pie = H::canonical(['source_preset' => 'pie_calendar', 'start_source' => 'typed', 'start_date' => '2026-12-10'] + $acf_row, $presets);
+$got = [$pie['start']['source'], $pie['start']['field'], $pie['end']['field'], $pie['start']['type'], $pie['allday_key'], $pie['event_key']];
+if ($got !== ['meta', '_piecal_start_date', '_piecal_end_date', 'datetime', '_piecal_is_allday', '_piecal_is_event']) {
+    $fail++;
+    echo 'FAIL  the Pie Calendar preset resolves its keys over the row\'s own sources: got ' . json_encode($got) . "\n";
+}
+$total++;
+$none = H::canonical(['allday_field' => ' _all_day '] + $acf_row, $presets);
+if ([$none['start']['type'], $none['allday_key'], $none['event_key']] !== [null, '_all_day', '']) {
+    $fail++;
+    echo "FAIL  without a preset: no declared type, the row's trimmed all-day key, no event flag\n";
+}
+$total++;
+$gone = H::canonical(['source_preset' => 'no_such_preset'] + $acf_row, $presets);
+if ([$gone['start']['field'], $gone['end']['field']] !== ['', '']) {
+    $fail++;
+    echo "FAIL  an unknown preset names no key, so no post is read\n";
+}
+
+$pie_row = ['source_preset' => 'pie_calendar'] + h18_row('', '', '', '');
+// As Pie Calendar's two save paths store them (shared reference, measured on free 1.3.1.2).
+$block   = ['start' => $read('2026-12-10T19:00:00', null), 'end' => $read('2026-12-10T21:30:00', null)];
+$classic = ['start' => $read('2026-12-10T19:00', null), 'end' => $read('2026-12-10T21:30', null)];
+foreach (['block editor' => $block, 'classic' => $classic] as $label => $values) {
+    $case("preset, $label shape: before the start instant", $pie_row, '2026-12-10 18:59:59', $before, $values);
+    $case("preset, $label shape: during", $pie_row, '2026-12-10 19:00:00', $during, $values);
+    $case("preset, $label shape: after the end instant", $pie_row, '2026-12-10 21:30:00', $after, $values);
+}
+$case('preset declares date-time: a bare date is midnight, not a day', $pie_row, '2026-12-10 00:00:00', $after, ['start' => $read('2026-12-10', null)]);
+$case('preset all-day event: its stored 00:00 end covers that day', $pie_row, '2026-12-12 23:59:59', $during,
+    ['start' => $read('2026-12-11T00:00:00', null), 'end' => $read('2026-12-12T00:00:00', null), 'allday' => '1']);
+$day_row = ['source_preset' => 'day_cal'] + h18_row('', '', '', '');
+$day_values = ['start' => $read('2026-12-10T19:00:00', null)];
+$total++;
+$got = H::evaluate(H::canonical($day_row, $presets), new DateTimeImmutable('2026-12-10 12:00:00', $tz), $tz, $day_values);
+if ($got === null || $got['phase'] !== 'during') {
+    $fail++;
+    echo 'FAIL  a registered preset declaring date wins over a time in the value: got ' . json_encode($got) . "\n";
 }
 
 // --- Shared date-and-time rules, vectors version 2. -------------------------

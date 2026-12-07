@@ -252,6 +252,17 @@ foreach (['start_source', 'start_acf_field', 'end_source', 'end_meta'] as $key) 
 $note('field probe drops the hidden typed inputs',
     !isset($out['start_date']) && !isset($out['start_time']) && !isset($out['end_date']) && !isset($out['end_time']));
 
+// Presets (FW-3 07): without one the all-day key survives; with one the preset
+// survives and every boundary setting and the all-day key drop.
+$own = ['allday_field' => '_mc_all_day', 'source_preset' => ''] + $fields;
+$out = RepeaterField::sanitize([$own], $field['args'])[0] ?? [];
+$note("no-preset probe 'allday_field' survives sanitize", ($out['allday_field'] ?? '(DROPPED)') === '_mc_all_day');
+$preset = ['source_preset' => 'pie_calendar'] + $own;
+$out = RepeaterField::sanitize([$preset], $field['args'])[0] ?? [];
+$note("preset probe 'source_preset' survives sanitize", ($out['source_preset'] ?? '(DROPPED)') === 'pie_calendar');
+$note('preset probe drops the row\'s own boundaries and all-day key',
+    array_intersect_key($out, array_flip(['start_source', 'start_acf_field', 'end_source', 'end_meta', 'allday_field'])) === []);
+
 // Offsets and supersedes (FW-3 06): the offset pair survives on an offset slot,
 // drops on a whole phase, and supersedes keeps its main-terms entry and terms.
 $offset = ['offset_amount' => 2, 'offset_unit' => 'hours', 'supersedes' => ['main', (string) $any_term], 'term' => [(string) $any_term]];

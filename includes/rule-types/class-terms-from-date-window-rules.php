@@ -55,7 +55,8 @@ final class TermsFromDateWindowRules extends RuleType {
      *   - a typed boundary is its date, then its time when one is set; a field
      *     boundary is its field or meta key name. The two are joined by an en
      *     dash, no surrounding spaces. A boundary whose source is none leaves
-     *     its side of the dash empty.
+     *     its side of the dash empty. A source preset replaces the window with
+     *     its label (its id once the preset is gone).
      *   - terms = the action terms in action order, each named once.
      *   - scope = "posts" (all types) or the post-type labels (when restricted).
      *   - filter clause only when set: specific terms → "with {Term, …}";
@@ -76,6 +77,10 @@ final class TermsFromDateWindowRules extends RuleType {
 
         // en dash, no surrounding spaces.
         $window = ($start !== '' || $end !== '') ? $start . "\xE2\x80\x93" . $end . ': ' : '';
+        $preset = $row['source_preset'] ?? '';
+        if (is_string($preset) && $preset !== '') {
+            $window = (TermsFromDateWindowHandler::presets()[$preset]['label'] ?? $preset) . ': ';
+        }
 
         $sentence = sprintf(
             /* translators: 1: applied terms 2: post-type scope phrase */
@@ -190,6 +195,10 @@ final class TermsFromDateWindowRules extends RuleType {
                 'content' => '<h3>' . esc_html($title) . '</h3>' . ($note !== '' ? '<p>' . esc_html($note) . '</p>' : ''),
             ],
         ];
+        $presets = TermsFromDateWindowHandler::presets();
+        // A chosen preset supplies the boundaries and the all-day key, so the
+        // row's own settings for them hide (and drop on save).
+        $no_preset = ['source_preset' => ConfigHelpers::not(...array_keys($presets))];
         $source = static fn(string $id, string $label): array => [
             'id'      => $id,
             'group'   => 'tail',
@@ -197,6 +206,7 @@ final class TermsFromDateWindowRules extends RuleType {
             'label'   => $label,
             'default' => 'typed',
             'columns' => 12,
+            'when'    => $no_preset,
             'args'    => [
                 'options' => [
                     'typed' => __('Typed on this rule', 'meta-conductor'),
@@ -207,7 +217,7 @@ final class TermsFromDateWindowRules extends RuleType {
             ],
         ];
         // By exclusion rather than "typed": a row stored without a source is typed.
-        $typed = static fn(string $side): array => [$side . '_source' => ConfigHelpers::not('none', ...TermsFromDateWindowHandler::FIELD_SOURCES)];
+        $typed = static fn(string $side): array => [$side . '_source' => ConfigHelpers::not('none', ...TermsFromDateWindowHandler::FIELD_SOURCES)] + $no_preset;
         $acf   = static fn(string $side, string $label): array => [
             'id'          => $side . '_acf_field',
             'group'       => 'tail',
@@ -217,7 +227,7 @@ final class TermsFromDateWindowRules extends RuleType {
             'default'     => '',
             'required'    => true,
             'columns'     => 12,
-            'when'        => [$side . '_source' => 'acf'],
+            'when'        => [$side . '_source' => 'acf'] + $no_preset,
             'args'        => ['options' => ConfigHelpers::acf_date_field_options()],
         ];
         $meta  = static fn(string $side, string $label): array => [
@@ -229,7 +239,7 @@ final class TermsFromDateWindowRules extends RuleType {
             'default'     => '',
             'required'    => true,
             'columns'     => 12,
-            'when'        => [$side . '_source' => 'meta'],
+            'when'        => [$side . '_source' => 'meta'] + $no_preset,
         ];
         $date  = static fn(string $side, string $label): array => [
             'id'       => $side . '_date',
@@ -288,6 +298,18 @@ final class TermsFromDateWindowRules extends RuleType {
                 ],
             ],
             $heading('when_heading', __('When', 'meta-conductor'), __('Dates and times are in the site timezone. The window runs from the start up to the end. A typed date left empty or invalid, or a typed start that is not before its typed end, makes the rule do nothing. So does setting both to None. A rule that reads a field only touches posts that have at least one of its fields, and leaves a post as it is when its dates are all empty or unreadable, or its start is not before its end.', 'meta-conductor')),
+            [
+                'id'          => 'source_preset',
+                'group'       => 'tail',
+                'type'        => 'select',
+                'label'       => __('Source preset', 'meta-conductor'),
+                'description' => __('Reads the start, end and all-day values a calendar plugin stores on each post, so no field needs picking. Where the plugin marks posts as events, only those posts are considered.', 'meta-conductor'),
+                'default'     => '',
+                'columns'     => 12,
+                'args'        => [
+                    'options' => ['' => __('None: set the start and end below', 'meta-conductor')] + array_map(static fn(array $preset): string => $preset['label'], $presets),
+                ],
+            ],
             $source('start_source', __('Start', 'meta-conductor')),
             $date('start', __('Start date', 'meta-conductor')),
             $time('start', __('Start time (optional)', 'meta-conductor')),
@@ -298,6 +320,16 @@ final class TermsFromDateWindowRules extends RuleType {
             $time('end', __('End time (optional)', 'meta-conductor')),
             $acf('end', __('End field', 'meta-conductor')),
             $meta('end', __('End meta key', 'meta-conductor')),
+            [
+                'id'          => 'allday_field',
+                'group'       => 'tail',
+                'type'        => 'text',
+                'label'       => __('All-day meta key (optional)', 'meta-conductor'),
+                'description' => __('When a post holds a true value under this key, its start and end each count as whole days, whatever time they carry. Empty, 0 or no value reads as false.', 'meta-conductor'),
+                'default'     => '',
+                'columns'     => 12,
+                'when'        => $no_preset,
+            ],
             [
                 'id'          => 'missing_boundary',
                 'group'       => 'tail',

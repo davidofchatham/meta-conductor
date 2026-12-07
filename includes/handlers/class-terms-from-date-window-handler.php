@@ -42,6 +42,24 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /** The ACF field types a boundary reads, and the value type each declares. */
     public const ACF_TYPES = ['date_picker' => 'date', 'date_time_picker' => 'datetime'];
 
+    /** The filter other calendar plugins register a source preset through. */
+    public const PRESETS_FILTER = 'meta_conductor_temporal_source_presets';
+
+    /**
+     * The in-box source presets, by id. Pie Calendar stores `Y-m-d\TH:i:s`
+     * (block editor) or `Y-m-d\TH:i` (classic metabox), flags `'1'` for true.
+     */
+    public const PRESETS = [
+        'pie_calendar' => [
+            'label'      => 'Pie Calendar',
+            'start_key'  => '_piecal_start_date',
+            'end_key'    => '_piecal_end_date',
+            'allday_key' => '_piecal_is_allday',
+            'event_key'  => '_piecal_is_event',
+            'value_type' => 'datetime',
+        ],
+    ];
+
     /**
      * Pure applier: no hooks (#61). `TermDispatcher` owns the trigger union, so
      * registering one here would run this handler's rules twice — once out of
@@ -120,11 +138,13 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * the other. Null when the post is outside that gate, or when a boundary
      * names no key or an ACF field that does not resolve (ACF off, field
      * deleted, or no longer a date type): half a rule must not retag posts
-     * from the other half.
+     * from the other half. A preset's event flag also joins the gate: a post
+     * without a truthy value under it is outside.
      *
      * @param array $rule `canonical()` output.
-     * @return array<string,array{value:mixed,type:?string}>|null Keyed by side;
-     *         a side whose key the post lacks has no entry.
+     * @return array<string,mixed>|null Each side as `{value, type}`, keyed by
+     *         side; a side whose key the post lacks has no entry. `allday`
+     *         holds the raw all-day flag when the rule names one.
      */
     private function read_boundaries(int $post_id, array $rule): ?array {
         $values = [];
@@ -151,7 +171,46 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
                 $values[$side] = ['value' => get_post_meta($post_id, $name, true), 'type' => $type];
             }
         }
-        return $field_sides && !$values ? null : $values;
+        if (($field_sides && !$values)
+            || ($rule['event_key'] !== '' && empty(get_post_meta($post_id, $rule['event_key'], true)))) {
+            return null;
+        }
+        if ($rule['allday_key'] !== '') {
+            $values['allday'] = get_post_meta($post_id, $rule['allday_key'], true);
+        }
+        return $values;
+    }
+
+    /**
+     * The source presets by id: the in-box map run through `PRESETS_FILTER`.
+     *
+     * A filter entry is keyed by its id and holds `label`, `start_key`,
+     * `end_key`, `value_type` (`date` or `datetime`), and optionally
+     * `allday_key` and `event_key`. An entry without both keys or with another
+     * value type is dropped: a half-read preset must not retag posts.
+     *
+     * @return array<string,array{label:string,start_key:string,end_key:string,allday_key:string,event_key:string,value_type:string}>
+     */
+    public static function presets(): array {
+        $presets = [];
+        foreach ((array) apply_filters(self::PRESETS_FILTER, self::PRESETS) as $id => $entry) {
+            if (!is_string($id) || $id === '' || !is_array($entry)) {
+                continue;
+            }
+            $text   = static fn(string $key): string => is_string($entry[$key] ?? null) ? trim($entry[$key]) : '';
+            $preset = [
+                'label'      => $text('label') ?: $id,
+                'start_key'  => $text('start_key'),
+                'end_key'    => $text('end_key'),
+                'allday_key' => $text('allday_key'),
+                'event_key'  => $text('event_key'),
+                'value_type' => $text('value_type'),
+            ];
+            if ($preset['start_key'] !== '' && $preset['end_key'] !== '' && in_array($preset['value_type'], self::ACF_TYPES, true)) {
+                $presets[$id] = $preset;
+            }
+        }
+        return $presets;
     }
 
     /**
@@ -170,9 +229,17 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * every whole-phase action in the same phase, and an action's own term is
      * never in its list.
      *
-     * @return array{start:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},end:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:?array{boundary:string,sign:int,amount:mixed,unit:mixed},term:int,supersedes:int[]}>}
+     * A chosen source preset replaces both boundaries with meta keys of its
+     * declared value type, and supplies the all-day and event-flag keys; the
+     * row's own boundary settings are not read. An unknown preset (its plugin
+     * gone) names no key, so no post is read. Without a preset, a meta
+     * boundary declares no type, the all-day key is the row's, and there is
+     * no event flag.
+     *
+     * @param array|null $presets `presets()` output; null reads it.
+     * @return array{start:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string,type:?string},end:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string,type:?string},allday_key:string,event_key:string,derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:?array{boundary:string,sign:int,amount:mixed,unit:mixed},term:int,supersedes:int[]}>}
      */
-    public static function canonical(array $row): array {
+    public static function canonical(array $row, ?array $presets = null): array {
         $actions = $mains = [];
         foreach ((array) ($row['actions'] ?? []) as $action) {
             $slot = $action['slot'] ?? '';
@@ -210,7 +277,17 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         }
         unset($action);
 
-        $boundary = static function (string $side) use ($row): array {
+        $preset_id = is_string($row['source_preset'] ?? null) ? $row['source_preset'] : '';
+        $preset    = null;
+        if ($preset_id !== '') {
+            $preset = ($presets ?? self::presets())[$preset_id]
+                ?? ['start_key' => '', 'end_key' => '', 'allday_key' => '', 'event_key' => '', 'value_type' => null];
+        }
+
+        $boundary = static function (string $side) use ($row, $preset): array {
+            if ($preset) {
+                return ['source' => 'meta', 'date' => '', 'time' => '', 'field' => $preset[$side . '_key'], 'field_key' => '', 'type' => $preset['value_type']];
+            }
             $source = ($row[$side . '_source'] ?? '') ?: 'typed';
             $field  = $key = '';
             if ($source === 'acf') {
@@ -224,15 +301,18 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
                 'time'      => $row[$side . '_time'] ?? '',
                 'field'     => $field,
                 'field_key' => $key,
+                'type'      => null,
             ];
         };
 
         return [
-            'start'    => $boundary('start'),
-            'end'      => $boundary('end'),
-            'derive'   => ($row['missing_boundary'] ?? '') === 'derive',
-            'fallback' => ['amount' => $row['fallback_amount'] ?? '', 'unit' => $row['fallback_unit'] ?? ''],
-            'actions'  => $actions,
+            'start'      => $boundary('start'),
+            'end'        => $boundary('end'),
+            'allday_key' => $preset ? $preset['allday_key'] : trim(is_string($row['allday_field'] ?? null) ? $row['allday_field'] : ''),
+            'event_key'  => $preset ? $preset['event_key'] : '',
+            'derive'     => ($row['missing_boundary'] ?? '') === 'derive',
+            'fallback'   => ['amount' => $row['fallback_amount'] ?? '', 'unit' => $row['fallback_unit'] ?? ''],
+            'actions'    => $actions,
         ];
     }
 
@@ -259,7 +339,10 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * @param array $rule   `canonical()` output.
      * @param array $values The post's field values by side, each
      *                      `{value: raw, type: 'date'|'datetime'|null}`; a null
-     *                      type reads the value's shape (see `field_span()`).
+     *                      type falls back to the boundary's declared type,
+     *                      then the value's shape (see `field_span()`).
+     *                      `allday` is the raw all-day flag: truthy makes every
+     *                      boundary date-only (see `range()`); absent is false.
      * @return array{phase:string,wanted:int[],remove:int[]}|null
      */
     public static function evaluate(array $rule, \DateTimeInterface $now, \DateTimeZone $tz, array $values = []): ?array {
@@ -328,6 +411,10 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * alone, over its own span: a date covers that day, and an instant gives an
      * empty range, so only before and after exist.
      *
+     * A truthy all-day flag runs first: every boundary present becomes its
+     * whole day, typed or read, whatever time it carried. So an all-day event
+     * stored with a `00:00` end covers that last day.
+     *
      * Null: both missing; an unknown source; a typed boundary that is not a real
      * date / `HH:MM`; two boundaries whose start does not come before the end;
      * or *derive* needing a fallback duration that is not a positive whole
@@ -340,7 +427,9 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         foreach (['start', 'end'] as $side) {
             $source = $rule[$side]['source'];
             if (in_array($source, self::FIELD_SOURCES, true)) {
-                $span = self::field_span($values[$side] ?? [], $tz);
+                $read = $values[$side] ?? [];
+                $read['type'] ??= $rule[$side]['type'] ?? null;
+                $span = self::field_span($read, $tz);
                 if ($span) {
                     $spans[$side] = $span;
                 }
@@ -350,6 +439,13 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
                     return null;
                 }
             }
+        }
+        if (!empty($values['allday'])) {
+            foreach ($spans as &$span) {
+                $day  = $span[0]->setTime(0, 0);
+                $span = [$day, $day->modify('tomorrow')];
+            }
+            unset($span);
         }
         if (count($spans) === 2) {
             $range = [$spans['start'][0], $spans['end'][1]];

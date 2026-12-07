@@ -14,6 +14,11 @@
  *            the rule notice.
  *   fields   A start read from an ACF date picker: each post tags by its own
  *            date; a post without the field, or with it empty, is untouched.
+ *   piecal   The Pie Calendar preset on the seeded meta: a timed event and an
+ *            all-day event tag by their dates; a post whose event flag is off,
+ *            or that has no Pie Calendar meta, is untouched. An all-day event
+ *            ending today is On now all day; the same dates without the flag
+ *            end at today's midnight.
  *   apply    The Apply page's batch reconciles existing posts the same way.
  *   unswept  The type is off the shared daily cron.
  *
@@ -28,6 +33,7 @@
  *   wp eval-file .../sweep-fw3-temporal.php offsets
  *   wp eval-file .../sweep-fw3-temporal.php mutual
  *   wp eval-file .../sweep-fw3-temporal.php fields
+ *   wp eval-file .../sweep-fw3-temporal.php piecal
  *   wp eval-file .../sweep-fw3-temporal.php apply
  *   wp eval-file .../sweep-fw3-temporal.php unswept
  *   wp eval-file .../sweep-fw3-temporal.php restore
@@ -107,6 +113,18 @@ function mc3_rule( $from, $to, $timed = false ) {
 			$act( 'after', 'topic-archived' ),
 		),
 	);
+}
+
+/** The item-piecal-* subjects' Pie Calendar meta back to the manifest's values. */
+function mc3_piecal_reset() {
+	foreach ( mc_sweep_manifest()['post_fields'] as $slug => $fields ) {
+		if ( 0 !== strpos( $slug, 'item-piecal-' ) ) {
+			continue;
+		}
+		foreach ( $fields as $key => $value ) {
+			update_post_meta( mc_pid( $slug ), $key, $value );
+		}
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -282,6 +300,57 @@ switch ( $step ) {
 		mc_assert( 'no field on the post: untouched', mc3_slugs( $b ), array( 'archived', 'coastal' ) );
 		break;
 
+	case 'piecal':
+		$timed  = mc_pid( 'item-piecal-timed' );
+		$allday = mc_pid( 'item-piecal-allday' );
+		$off    = mc_pid( 'item-piecal-unflagged' );
+		$plain  = mc_pid( 'item-solo-a' );
+
+		mc3_piecal_reset();
+		mc_assert( 'seeded: the classic-shape start date', get_post_meta( $timed, '_piecal_start_date', true ), '2030-06-10T19:00' );
+		mc3_stage( $timed, array() );
+		mc3_stage( $allday, array() );
+		// Each holds a phase term the rule would strip if it read the post.
+		mc3_stage( $off, array( 'topic-inland' ) );
+		mc3_stage( $plain, array( 'topic-inland' ) );
+
+		$rule = array_merge(
+			mc3_rule( 'now', 'now' ),
+			array( 'filter_terms' => array(), 'source_preset' => 'pie_calendar', 'start_date' => '', 'end_date' => '' )
+		);
+		mc3_author( array( $rule ) );
+		foreach ( array( $timed, $allday, $off, $plain ) as $id ) {
+			mc3_save( $id );
+		}
+		mc_assert( 'timed event in 2030: Upcoming', mc3_slugs( $timed ), array( 'featured' ) );
+		mc_assert( 'all-day event in 2020: Past', mc3_slugs( $allday ), array( 'archived' ) );
+		mc_assert( 'event flag off (block editor \'\'): untouched', mc3_slugs( $off ), array( 'inland' ) );
+		// The classic metabox stores '0' for an event switched off.
+		update_post_meta( $off, '_piecal_is_event', '0' );
+		mc3_save( $off );
+		mc_assert( 'event flag off (classic \'0\'): untouched', mc3_slugs( $off ), array( 'inland' ) );
+		mc_assert( 'no Pie Calendar meta: untouched', mc3_slugs( $plain ), array( 'inland' ) );
+
+		// Block-editor shape: yesterday 00:00 to today 00:00.
+		$today = current_datetime()->setTime( 0, 0 );
+		update_post_meta( $allday, '_piecal_start_date', $today->modify( '-1 day' )->format( 'Y-m-d\TH:i:s' ) );
+		update_post_meta( $allday, '_piecal_end_date', $today->format( 'Y-m-d\TH:i:s' ) );
+		mc3_save( $allday );
+		mc_assert( 'all-day event ending today: On now all of today', mc3_slugs( $allday ), array( 'inland' ) );
+		update_post_meta( $allday, '_piecal_is_allday', '' );
+		mc3_save( $allday );
+		mc_assert( 'the same dates, not all-day: ended at midnight, Past', mc3_slugs( $allday ), array( 'archived' ) );
+
+		// Classic shape, an hour either side of now.
+		$now = current_datetime();
+		update_post_meta( $timed, '_piecal_start_date', $now->modify( '-1 hour' )->format( 'Y-m-d\TH:i' ) );
+		update_post_meta( $timed, '_piecal_end_date', $now->modify( '+1 hour' )->format( 'Y-m-d\TH:i' ) );
+		mc3_save( $timed );
+		mc_assert( 'timed event running now: On now', mc3_slugs( $timed ), array( 'inland' ) );
+
+		mc3_piecal_reset();
+		break;
+
 	case 'apply':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -319,6 +388,10 @@ switch ( $step ) {
 			delete_post_meta( $id, 'mc_event_date' );
 			delete_post_meta( $id, '_mc_event_date' );
 		}
+		foreach ( array( 'item-piecal-timed', 'item-piecal-allday', 'item-piecal-unflagged' ) as $slug ) {
+			mc_reset_subject( mc_pid( $slug ) );
+		}
+		mc3_piecal_reset();
 		mc3_dispatcher()->drain();
 		mc_restore( array( $a, $b ) );
 
@@ -326,5 +399,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | apply | unswept | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | piecal | apply | unswept | restore." );
 }

@@ -44,6 +44,14 @@ if (!function_exists('esc_attr__')) { function esc_attr__($t, $d = 'default') { 
 if (!function_exists('esc_url'))    { function esc_url($u) { return $u; } }
 if (!function_exists('add_action')) { function add_action() {} }
 if (!function_exists('add_filter')) { function add_filter() {} }
+// A calendar plugin registering its own temporal source preset (FW-3 07).
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value) {
+        return $hook === 'meta_conductor_temporal_source_presets'
+            ? $value + ['test_cal' => ['label' => 'Test Cal', 'start_key' => '_tc_start', 'end_key' => '_tc_end', 'value_type' => 'date']]
+            : $value;
+    }
+}
 if (!function_exists('_n'))         { function _n($s, $p, $n, $d = 'default') { return $n === 1 ? $s : $p; } }
 // The collision section (#65) reads its findings from an option of its own.
 // Absent here, which is the "never saved" state — the section renders the
@@ -260,6 +268,10 @@ foreach ($subfields as $s) {
             // The temporal rule's date and time show unless their source is none or a field (FW-3).
             && in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && ($c['value'] ?? null) === ['none', 'acf', 'meta']) {
             continue;
+        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_in'
+            // Its own boundary settings show only while no source preset is chosen (FW-3 07).
+            && ($c['field'] ?? '') === 'source_preset' && ($c['value'] ?? null) === ['pie_calendar', 'test_cal']) {
+            continue;
         } elseif (!is_array($c)
             || ($c['operator'] ?? '') !== 'equals'
             || !(
@@ -434,9 +446,20 @@ $check('the row reads identity, subject, source, effect, claim, then limits',
         'conflict_handling', 'limits_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms', 'row_title']));
 $check('the date window reads Source, When, Effect',
     $in_order(['source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
-        'when_heading', 'start_source', 'start_date', 'start_time', 'start_acf_field', 'start_meta',
-        'end_source', 'end_date', 'end_time', 'end_acf_field', 'end_meta',
+        'when_heading', 'source_preset', 'start_source', 'start_date', 'start_time', 'start_acf_field', 'start_meta',
+        'end_source', 'end_date', 'end_time', 'end_acf_field', 'end_meta', 'allday_field',
         'missing_boundary', 'fallback_amount', 'fallback_unit', 'effect_heading', 'actions', 'row_title']));
+
+// --- Source presets (FW-3 07). ----------------------------------------------
+// The select stores the preset id; a preset another plugin registers through
+// the filter is offered beside the in-box one and resolves to its keys.
+$check('the source preset select offers none, Pie Calendar and a filter-registered preset',
+    array_keys($by_id['source_preset']['args']['options'] ?? []) === ['', 'pie_calendar', 'test_cal']
+    && ($by_id['source_preset']['default'] ?? null) === '');
+$registered = \BWS\MetaConductor\Handlers\TermsFromDateWindowHandler::canonical(['source_preset' => 'test_cal']);
+$check('a filter-registered preset resolves to its keys and declared type',
+    [$registered['start']['field'], $registered['end']['field'], $registered['start']['type'], $registered['allday_key'], $registered['event_key']]
+        === ['_tc_start', '_tc_end', 'date', '', '']);
 
 // --- The nested `actions` repeater (FW-3). ----------------------------------
 // Wireframe sanitizes a nested row against ITS subfields, so a missing or
@@ -520,8 +543,10 @@ if (!function_exists('acf_get_field_groups')) {
 // hidden, so each value gets its own exact set.
 $window_frame = [
     'type', 'enabled', 'source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
-    'when_heading', 'start_source', 'end_source', 'missing_boundary', 'effect_heading', 'actions', 'row_title',
+    'when_heading', 'source_preset', 'missing_boundary', 'effect_heading', 'actions', 'row_title',
 ];
+// What a chosen preset supplies, so it hides them (FW-3 07).
+$window_own = array_merge($window_frame, ['start_source', 'end_source', 'allday_field']);
 $expected_visible = [
     'terms_from_related_post/parent' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_post_type_note',
@@ -551,24 +576,28 @@ $expected_visible = [
     ], function_exists('acf_get_field') ? [] : ['acf_required_note']),
     // No limits_heading: the type heads its own scope fields "Source".
     // A row storing no source is typed, so it keeps its dates.
-    'terms_from_date_window' => array_merge($window_frame, [
+    'terms_from_date_window' => array_merge($window_own, [
         'start_date', 'start_time', 'end_date', 'end_time',
     ]),
-    'terms_from_date_window/typed+collapse' => array_merge($window_frame, [
+    'terms_from_date_window/typed+collapse' => array_merge($window_own, [
         'start_date', 'start_time', 'end_date', 'end_time',
     ]),
-    'terms_from_date_window/no-end+derive' => array_merge($window_frame, [
+    'terms_from_date_window/no-end+derive' => array_merge($window_own, [
         'start_date', 'start_time', 'fallback_amount', 'fallback_unit',
     ]),
-    'terms_from_date_window/no-start+collapse' => array_merge($window_frame, [
+    'terms_from_date_window/no-start+collapse' => array_merge($window_own, [
         'end_date', 'end_time',
     ]),
-    'terms_from_date_window/acf+meta' => array_merge($window_frame, [
+    'terms_from_date_window/acf+meta' => array_merge($window_own, [
         'start_acf_field', 'end_meta',
     ]),
-    'terms_from_date_window/meta+acf' => array_merge($window_frame, [
+    'terms_from_date_window/meta+acf' => array_merge($window_own, [
         'start_meta', 'end_acf_field',
     ]),
+    // A preset supplies both boundaries and the all-day key, whatever the row
+    // stored for them before; a registered preset hides the same set.
+    'terms_from_date_window/preset+acf' => $window_frame,
+    'terms_from_date_window/registered+derive' => array_merge($window_frame, ['fallback_amount', 'fallback_unit']),
     'terms_from_term_hierarchy' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_taxonomy_note',
         'post_types', 'post_status',
@@ -619,6 +648,8 @@ foreach ($TYPES as $type) {
         $scenarios["$type/no-start+collapse"] = [$type, ['start_source' => 'none', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
         $scenarios["$type/acf+meta"]          = [$type, ['start_source' => 'acf', 'end_source' => 'meta']];
         $scenarios["$type/meta+acf"]          = [$type, ['start_source' => 'meta', 'end_source' => 'acf']];
+        $scenarios["$type/preset+acf"]        = [$type, ['source_preset' => 'pie_calendar', 'start_source' => 'acf', 'end_source' => 'typed']];
+        $scenarios["$type/registered+derive"] = [$type, ['source_preset' => 'test_cal', 'missing_boundary' => 'derive']];
     }
 }
 
