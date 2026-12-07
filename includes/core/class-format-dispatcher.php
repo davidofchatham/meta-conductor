@@ -664,10 +664,7 @@ class FormatDispatcher {
      * @return bool
      */
     public function pass_enabled(int $post_id): bool {
-        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
-        $default = (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
-
-        return (bool) apply_filters('meta_conductor_format_pass_enabled', $default, $post_id);
+        return (bool) apply_filters('meta_conductor_format_pass_enabled', TermDispatcher::reapply_enabled($post_id), $post_id);
     }
 
     /**

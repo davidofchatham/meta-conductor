@@ -384,8 +384,7 @@ class TermDispatcher {
         if ($id <= 0 || self::pass_active($id, FormatDispatcher::KIND)) {
             return $value;
         }
-        $enabled = !(defined('WP_IMPORTING') && WP_IMPORTING);
-        if ((bool) apply_filters('meta_conductor_acf_reapply_enabled', $enabled, $id)) {
+        if (self::reapply_enabled($id)) {
             $this->mark_dirty($id);
         }
 
@@ -698,10 +697,23 @@ class TermDispatcher {
      * @return bool
      */
     public function pass_enabled(int $post_id): bool {
-        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
-        $default = (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
+        return (bool) apply_filters('meta_conductor_term_pass_enabled', self::reapply_enabled($post_id), $post_id);
+    }
 
-        return (bool) apply_filters('meta_conductor_term_pass_enabled', $default, $post_id);
+    /**
+     * The established "do not recompute rules for this post" switch, read in
+     * ONE place by both passes' `pass_enabled()` and by the ACF write trigger.
+     * Imports stand down by default; `meta_conductor_acf_reapply_enabled`
+     * overrides that either way. Callers hand it a real post ID, never one of
+     * ACF's pseudo-targets.
+     *
+     * @param int $post_id Post a pass or a mark is about to happen for.
+     * @return bool
+     */
+    public static function reapply_enabled(int $post_id): bool {
+        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
+
+        return (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
     }
 
     /**

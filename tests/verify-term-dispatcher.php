@@ -172,10 +172,8 @@ if (!preg_match('/function\s+on_acf_update_value\s*\(\s*\$(\w+)\s*,\s*\$(\w+)[^)
     if (strpos($abody, 'pass_active(') === false || strpos($abody, 'FormatDispatcher::KIND') === false) {
         $errors[] = "on_acf_update_value() does not drop a write made under the FORMAT pass's lock for the same post — every field the format pass writes would queue a second pass.";
     }
-    foreach (['WP_IMPORTING' => 'the import stand-down', 'meta_conductor_acf_reapply_enabled' => 'the write-time off switch (a caller holding it false only around its own update_field() would otherwise get a pass at shutdown)'] as $needle => $what) {
-        if (strpos($abody, $needle) === false) {
-            $errors[] = sprintf('on_acf_update_value() does not consult %s — %s is missing.', $needle, $what);
-        }
+    if (strpos($abody, 'self::reapply_enabled(') === false) {
+        $errors[] = 'on_acf_update_value() does not consult self::reapply_enabled() — a caller holding the switch false only around its own update_field() would get a pass at shutdown.';
     }
     if (!preg_match('/\$this->mark_dirty\(/', $abody)) {
         $errors[] = 'on_acf_update_value() does not mark the post dirty.';
@@ -211,15 +209,20 @@ if (!preg_match('/function\s+run_pass\s*\(\s*int\s+\$(\w+)\s*\)\s*:\s*int\s*\{(.
 if (!preg_match('/function\s+pass_enabled\s*\(\s*int\s+\$\w+\s*\)\s*:\s*bool\s*\{(.*?)\n    \}/s', $src, $pem)) {
     $errors[] = 'pass_enabled(int $post_id): bool not found — the pass needs a single decision site for "turn this off".';
 } else {
-    foreach (
-        [
-            'WP_IMPORTING'                        => 'the import stand-down',
-            'meta_conductor_acf_reapply_enabled'  => "the established off switch (the seeder uses it, and the pass now runs after the seeder restores its rules)",
-            'meta_conductor_term_pass_enabled'    => 'the pass-specific override',
-        ] as $needle => $what
-    ) {
+    foreach (['self::reapply_enabled(' => 'the established off switch', 'meta_conductor_term_pass_enabled' => 'the pass-specific override'] as $needle => $what) {
         if (strpos($pem[1], $needle) === false) {
             $errors[] = sprintf('pass_enabled() does not consult %s — %s is missing.', $needle, $what);
+        }
+    }
+}
+// The established switch is read in ONE place, reapply_enabled(), which both
+// passes and the ACF write trigger call, so the three cannot drift apart.
+if (!preg_match('/function\s+reapply_enabled\s*\(\s*int\s+\$\w+\s*\)\s*:\s*bool\s*\{(.*?)\n    \}/s', $src, $rem)) {
+    $errors[] = 'TermDispatcher::reapply_enabled(int $post_id): bool not found — the established off switch needs one decision site.';
+} else {
+    foreach (['WP_IMPORTING' => 'the import stand-down', 'meta_conductor_acf_reapply_enabled' => 'the established off switch (the seeder uses it, and the pass now runs after the seeder restores its rules)'] as $needle => $what) {
+        if (strpos($rem[1], $needle) === false) {
+            $errors[] = sprintf('reapply_enabled() does not consult %s — %s is missing.', $needle, $what);
         }
     }
 }
@@ -819,8 +822,7 @@ if (!is_file($format_file)) {
     } else {
         foreach (
             [
-                'WP_IMPORTING'                       => 'the import stand-down',
-                'meta_conductor_acf_reapply_enabled' => 'the established off switch (the seeder rides on it)',
+                'TermDispatcher::reapply_enabled(' => 'the established off switch (the seeder rides on it)',
                 'meta_conductor_format_pass_enabled' => 'the format-specific override',
             ] as $needle => $what
         ) {
