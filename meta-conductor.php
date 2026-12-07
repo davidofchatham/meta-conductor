@@ -189,10 +189,10 @@ if (!function_exists('bws_meta_manager_init')) {
 		// Literal names: no autoloader at uninstall, the plugin is inactive.
 		foreach (array('hourly', 'daily') as $tier) {
 			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier);
+			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier . '_more');
 			delete_option('bws_mc_temporal_last_run_' . $tier);
 			delete_option('bws_mc_temporal_cursor_' . $tier);
 		}
-		delete_option('bws_mc_temporal_formats');
 		
 		// Remove database tables if they exist
 		bws_meta_conductor_drop_unused_tables();
@@ -259,6 +259,8 @@ if (!function_exists('bws_meta_manager_init')) {
 			// Its hourly cleanup event would otherwise keep firing into a hook
 			// nothing listens on. Idempotent.
 			wp_clear_scheduled_hook('bws_meta_manager_conversion_cleanup');
+			// Likewise the date window's old daily sweep (FW-3).
+			wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
 
 			// No table the plugin ever created has a reader or writer left. Idempotent.
 			bws_meta_conductor_drop_unused_tables();

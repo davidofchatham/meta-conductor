@@ -212,7 +212,11 @@ final class TermsFromDateWindowRules extends RuleType {
                 'content' => '<h3>' . esc_html($title) . '</h3>' . ($note !== '' ? '<p>' . esc_html($note) . '</p>' : ''),
             ],
         ];
-        $presets = TermsFromDateWindowHandler::presets();
+        // A stored preset whose plugin is off stays an option, or a save of the
+        // page would clear it.
+        /* translators: %s: the stored source preset id */
+        $gone    = ConfigHelpers::stored_options(['source_preset'], __('%s (not available)', 'meta-conductor'));
+        $presets = array_map(static fn(array $preset): string => $preset['label'], TermsFromDateWindowHandler::presets()) + $gone;
         // A chosen preset supplies the boundaries and the all-day key, so the
         // row's own settings for them hide (and drop on save).
         $no_preset = ['source_preset' => ConfigHelpers::not(...array_keys($presets))];
@@ -290,7 +294,7 @@ final class TermsFromDateWindowRules extends RuleType {
         ];
 
         return [
-            $heading('source_heading', __('Source', 'meta-conductor'), '', 'body'),
+            $heading('source_heading', __('Source', 'meta-conductor'), __('With no post type chosen, posts change phase on their own only in public post types. Others change when saved.', 'meta-conductor'), 'body'),
             [
                 'id'          => 'filter_taxonomies',
                 'group'       => 'limit',
@@ -324,7 +328,7 @@ final class TermsFromDateWindowRules extends RuleType {
                 'default'     => '',
                 'columns'     => 12,
                 'args'        => [
-                    'options' => ['' => __('None: set the start and end below', 'meta-conductor')] + array_map(static fn(array $preset): string => $preset['label'], $presets),
+                    'options' => ['' => __('None: set the start and end below', 'meta-conductor')] + $presets,
                 ],
             ],
             $source('start_source', __('Start', 'meta-conductor')),

@@ -2,7 +2,7 @@
 
 > **Design history lifted 2026-12-07 from the private spec file. Never corrected.** This is the build contract and settled-decision record for the temporal rule (stored type `terms_from_date_window`). It is **not** documentation of shipped code: see [CONTEXT.md](../../CONTEXT.md) (*Temporal Rule*), [architecture.md](../architecture.md) (invariants 17 and 19), [storage-model.md](../storage-model.md#temporal-rule-model), [readme.txt](../../readme.txt), and [CHANGELOG.md](../../CHANGELOG.md) for the behavior delta.
 
-Build notes, recorded at lift: the admin label is *Set terms from dates* and the sweep is `Core\TemporalSweep`. The sweep's probed boundary format is cached in an option, not on the rule row, and every settings save drops it. Any offset puts a rule in the hourly tier, as does a lone date whose other end is derived in minutes or hours. One key-disjointness case is accepted unreported: a post holding dates under both rules' keys (FW-79).
+Build notes, recorded at lift: the admin label is *Set terms from dates* and the sweep is `Core\TemporalSweep`. The sweep probes no boundary format: SQL ranges each stored value it can compare and keeps every other non-empty one for parsing. A rule with no post types listed is swept over public post types only, though a save applies it to any type. Any offset puts a rule in the hourly tier, as does a lone date whose other end is derived in minutes or hours. One key-disjointness case is accepted unreported: a post holding dates under both rules' keys (FW-79).
 
 Tracker row: FW-3. Design record: the FW-3 scoping plan (grill closed 2026-12-04) and the Temporal Rule section of CONTEXT.md, whose vocabulary this spec uses throughout. Shared date-and-time rules, vectors version 2.
 

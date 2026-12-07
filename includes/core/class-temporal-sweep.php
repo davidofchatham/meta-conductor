@@ -24,12 +24,12 @@ if (!defined('ABSPATH')) {
  * Each run looks for rule edges crossed in `(last run, now]`, openings and
  * closings alike. A rule with typed boundaries and a crossed edge names every
  * post in its gate; a rule with a field boundary names the posts whose own
- * edges crossed. `TaxonomyManager` attaches `run()` to the two hooks and
- * `forget_formats()` to the settings save.
+ * edges crossed. `TaxonomyManager` attaches `run()` to each tier's two hooks.
  *
- * A run passes at most `CAP_FILTER` posts (200) and reads at most ten times
- * that many looking for them. The rest are left to the tier's next run, which
- * repeats the same window past the last post ID read.
+ * A run passes at most `CAP_FILTER` posts (200), reads at most ten times that
+ * many looking for them, and stops after the bulk apply's time box. The rest
+ * are left to a follow-up run a minute later, which repeats the same window
+ * past the last post ID read.
  */
 final class TemporalSweep {
 
@@ -38,6 +38,9 @@ final class TemporalSweep {
         'hourly' => 'meta_conductor_temporal_sweep_hourly',
         'daily'  => 'meta_conductor_temporal_sweep_daily',
     ];
+
+    /** Suffix of a tier's follow-up hook; `schedule()` re-times the tier's own. */
+    public const MORE = '_more';
 
     /** Seconds each tier looks back on a run with no stored last run. */
     private const PERIODS = ['hourly' => 3600, 'daily' => 86400];
@@ -48,12 +51,6 @@ final class TemporalSweep {
     /** Option holding an unfinished window `{since, until, after}`, by tier suffix. */
     public const CURSOR = 'bws_mc_temporal_cursor_';
 
-    /** Option caching each rule's probed boundary format, by a hash of the rule. */
-    public const FORMATS = 'bws_mc_temporal_formats';
-
-    /** The probed formats MySQL casts to `DATETIME`, so SQL can range them. */
-    public const CASTABLE = ['datetime', 'date'];
-
     /** The filter on the number of posts one run passes. */
     public const CAP_FILTER = 'meta_conductor_temporal_sweep_cap';
 
@@ -61,9 +58,6 @@ final class TemporalSweep {
 
     /** Posts a run may read for each post it may pass, so a scan ends too. */
     private const READS_PER_PASS = 10;
-
-    /** Posts the format probe reads. */
-    private const SAMPLE = 5;
 
     /**
      * Schedule whichever hook is missing. The daily one runs at 00:05 site
@@ -91,44 +85,10 @@ final class TemporalSweep {
     }
 
     public static function unschedule(): void {
-        array_map('wp_clear_scheduled_hook', array_values(self::HOOKS));
-    }
-
-    /**
-     * The shape of a field boundary's stored values: `datetime`, `datetime_t`,
-     * `date`, `ymd`, `timestamp`, `opaque`, or `mixed` for more than one. Empty
-     * values are skipped; null when nothing is left.
-     */
-    public static function boundary_format(array $values): ?string {
-        $ladder = [
-            'datetime'   => '/^\d{4}-\d\d-\d\d \d\d:\d\d(:\d\d)?$/D',
-            'datetime_t' => '/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/D',
-            'date'       => '/^\d{4}-\d\d-\d\d$/D',
-            'ymd'        => '/^\d{8}$/D',
-            'timestamp'  => '/^\d+$/D',
-        ];
-        $found = [];
-        foreach ($values as $value) {
-            $value = is_string($value) || is_int($value) ? trim((string) $value) : '';
-            if ($value === '') {
-                continue;
-            }
-            $format = 'opaque';
-            foreach ($ladder as $name => $pattern) {
-                if (preg_match($pattern, $value)) {
-                    $format = $name;
-                    break;
-                }
-            }
-            $found[$format] = $format;
+        foreach (self::HOOKS as $hook) {
+            wp_clear_scheduled_hook($hook);
+            wp_clear_scheduled_hook($hook . self::MORE);
         }
-        return count($found) > 1 ? 'mixed' : (reset($found) ?: null);
-    }
-
-    /** Drop the probed formats; a settings save re-probes. Passes the value through. */
-    public static function forget_formats($value) {
-        delete_option(self::FORMATS);
-        return $value;
     }
 
     /**
@@ -156,7 +116,7 @@ final class TemporalSweep {
             if ($canonical === null || TermsFromDateWindowHandler::sweep_tier($canonical) !== $tier) {
                 continue;
             }
-            $ids = self::candidates($rule, $canonical, $since, $until, $after, $handler);
+            $ids = self::candidates($rule, $canonical, $since, $until, $after);
             if ($ids) {
                 $due[] = [$rule, $canonical, array_flip($ids)];
                 $post_ids += array_combine($ids, $ids);
@@ -164,36 +124,37 @@ final class TemporalSweep {
         }
         sort($post_ids);
 
-        $batch = [];
-        $read  = 0;
-        $last  = $after;
-        $left  = false;
+        // The same box as a bulk apply: a run PHP kills stores nothing, so it
+        // has to stop on its own.
+        $deadline = microtime(true) + (float) apply_filters('meta_conductor_apply_time_box', ExistingPostsApplier::TIME_BOX);
+        $passed = $read = 0;
+        $last   = $after;
+        $left   = false;
         foreach ($post_ids as $post_id) {
-            if ($read === $cap * self::READS_PER_PASS) {
+            // Never before the first: a run always moves the window on.
+            if ($read === $cap * self::READS_PER_PASS || ($read && microtime(true) >= $deadline)) {
                 $left = true;
                 break;
             }
             foreach ($due as [$rule, $canonical, $ids]) {
                 if (isset($ids[$post_id]) && self::has_edge($post_id, $rule, $canonical, $since, $until, $handler)) {
-                    if (count($batch) === $cap) {
+                    if ($passed === $cap) {
                         $left = true;
                         break 2;
                     }
-                    $batch[] = $post_id;
+                    $terms->drain_post($post_id);
+                    $passed++;
                     break;
                 }
             }
             $read++;
             $last = $post_id;
         }
-
-        foreach ($batch as $post_id) {
-            $terms->drain_post($post_id);
-        }
         $terms->drain();
 
         if ($left) {
             update_option(self::CURSOR . $tier, ['since' => $since, 'until' => $until, 'after' => $last], false);
+            wp_schedule_single_event(time() + MINUTE_IN_SECONDS, self::HOOKS[$tier] . self::MORE);
             return;
         }
         delete_option(self::CURSOR . $tier);
@@ -208,7 +169,7 @@ final class TemporalSweep {
      * @param array $canonical Its `resolve_fields()` form.
      * @return int[]
      */
-    private static function candidates(array $rule, array $canonical, int $since, int $until, int $after, TermsFromDateWindowHandler $handler): array {
+    private static function candidates(array $rule, array $canonical, int $since, int $until, int $after): array {
         $keys = TermsFromDateWindowHandler::field_keys($canonical);
         if (!$keys && !self::in_window(TermsFromDateWindowHandler::edges($canonical, wp_timezone()), $since, $until)) {
             return [];
@@ -223,8 +184,7 @@ final class TemporalSweep {
 
         // A typed side's edges are no post's value, so such a rule is scanned.
         $typed = in_array('typed', [$canonical['start']['source'], $canonical['end']['source']], true);
-        if ($keys && !$typed && $post_ids
-            && in_array(self::format($rule, $canonical, $keys, $statuses, $handler), self::CASTABLE, true)) {
+        if ($keys && !$typed && $post_ids) {
             $post_ids = array_values(array_intersect($post_ids, self::near($canonical, $keys, $since, $until)));
         }
         return $post_ids;
@@ -251,43 +211,13 @@ final class TemporalSweep {
     }
 
     /**
-     * A rule's boundary format, probed from its first few gate posts and cached
-     * until the settings are saved. Null (not cached) while no gate post holds a
-     * value.
-     */
-    private static function format(array $rule, array $canonical, array $keys, array $statuses, TermsFromDateWindowHandler $handler): ?string {
-        $cache = (array) get_option(self::FORMATS, []);
-        $hash  = md5(serialize($rule));
-        if (isset($cache[$hash])) {
-            return $cache[$hash];
-        }
-        $values  = [];
-        $sampled = 0;
-        foreach (ExistingPostsApplier::reach([$rule], $statuses, 0, 0) as $post_id) {
-            $read = $handler->in_gate($post_id, $rule) ? $handler->read_boundaries($post_id, $canonical) : null;
-            $own  = array_filter([$read['start']['value'] ?? null, $read['end']['value'] ?? null]);
-            if (!$own) {
-                continue;
-            }
-            $values = array_merge($values, $own);
-            if (++$sampled === self::SAMPLE) {
-                break;
-            }
-        }
-        $format = self::boundary_format($values);
-        if ($format !== null) {
-            $cache[$hash] = $format;
-            update_option(self::FORMATS, $cache, false);
-        }
-        return $format;
-    }
-
-    /**
      * Post IDs holding a boundary value that could put an edge in the window: one
      * range per shift an edge can have from its value (an offset, the derived
      * other end, both), each padded by two days to cover whole days, daylight
-     * saving and all-day posts. A value not starting `Y-m-d` is kept whatever
-     * it is: the probe samples a few posts, and SQL cannot range such a value.
+     * saving and all-day posts. SQL ranges only `Ymd` and `Y-m-d`, the latter
+     * with an optional clock time after a space or `T`; any other value (a
+     * timestamp, `d/m/Y`, a zoned time) is kept, and `has_edge()` parses it.
+     * An empty value is not: it puts no edge anywhere.
      *
      * @return int[]
      */
@@ -316,7 +246,7 @@ final class TemporalSweep {
             $args[]   = wp_date('Y-m-d H:i:s', $until - $shift + 2 * DAY_IN_SECONDS);
         }
         $sql = sprintf(
-            "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN (%s) AND (meta_value NOT REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}' OR %s)",
+            "SELECT DISTINCT post_id FROM {$wpdb->postmeta} WHERE meta_key IN (%s) AND ((meta_value <> '' AND meta_value NOT REGEXP '^([0-9]{8}|[0-9]{4}-[0-9]{2}-[0-9]{2}([ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?)$') OR %s)",
             implode(',', array_fill(0, count($keys), '%s')),
             implode(' OR ', $ranges)
         );

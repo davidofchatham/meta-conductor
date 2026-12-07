@@ -764,7 +764,7 @@ class ConfigHelpers {
      * Stored value is the bare ACF field name; the sibling post_type
      * subfield disambiguates at runtime.
      *
-     * With ACF unavailable, only the stored values (see `stored_acf_field_options()`).
+     * With ACF unavailable, only the stored values (see `stored_options()`).
      */
     public static function acf_relationship_field_options(string $placeholder = ''): array {
         return self::acf_reference_options(['relationship', 'post_object'], ['acf_field_name', 'reverse_acf_field_name'], $placeholder);
@@ -800,7 +800,8 @@ class ConfigHelpers {
         // placeholder for the rest of the request — even after ACF loads.
         // (PR#24 round 6 #2)
         if (!function_exists('acf_get_field_groups') || !function_exists('acf_get_fields')) {
-            return $placeholder_row + self::stored_acf_field_options($row_keys);
+            /* translators: %s: the stored ACF field value */
+            return $placeholder_row + self::stored_options($row_keys, __('%s (ACF inactive)', 'meta-conductor'));
         }
 
         $options = [];
@@ -854,29 +855,29 @@ class ConfigHelpers {
     }
 
     /**
-     * With ACF off there is no field list, and a select drops a value that is
-     * not among its options on save. A stored ACF-relationship rule must survive
-     * ACF being switched off, so each stored field value is offered as itself;
-     * the author sees the raw value, the rule runs nothing, and the next save
-     * writes the same value back.
+     * The values rows store under these subfields, as select options. A select
+     * drops a value that is not among its options on save, so a choice whose
+     * source is gone (ACF off, a preset's plugin off) is offered as itself: the
+     * author sees the raw value, the rule runs nothing, and the next save writes
+     * it back.
      *
      * @param string[] $row_keys Subfield ids to collect.
-     * @return array<string,string> stored combined value => label.
+     * @param string   $label    Label format taking the stored value.
+     * @return array<string,string> stored value => label.
      */
-    private static function stored_acf_field_options(array $row_keys): array {
+    public static function stored_options(array $row_keys, string $label): array {
         // Raw on purpose (not don't 1's `get_rules()`): the select's option keys are
-        // the COMBINED values, and the projection would split them.
+        // the stored values, and the projection would split a combined ACF one.
         $stored = get_option(OptionRuleStorage::OPTION_NAME, []);
         $out    = [];
 
-        // Both kinds: the term list's ACF rows and *Set a field from a related post*.
+        // Both kind lists.
         foreach ([OptionRuleStorage::KIND_TERM, OptionRuleStorage::KIND_FORMAT] as $kind) {
             foreach ((array) (is_array($stored) ? ($stored[$kind] ?? []) : []) as $row) {
                 foreach ($row_keys as $key) {
                     $value = is_array($row) ? (string) ($row[$key] ?? '') : '';
                     if ($value !== '') {
-                        /* translators: %s: the stored ACF field value */
-                        $out[$value] = sprintf(__('%s (ACF inactive)', 'meta-conductor'), $value);
+                        $out[$value] = sprintf($label, $value);
                     }
                 }
             }

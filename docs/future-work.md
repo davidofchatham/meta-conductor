@@ -835,7 +835,7 @@ Detail home: none; this row carries it.
 
 Progress: Not started. Raised in the 2026-11-12 FW-63 grilling session, which left the cron hook alone so the id rename stays mechanical.
 
-Open: nothing schedules or listens on the cron hook since FW-3 ticket 03; only the deactivate and uninstall routines in `meta-conductor.php` still clear it. An upgraded site may still hold the old scheduled event, so retiring the name needs an upgrade step that clears it, with nothing to reschedule; FW-3's own sweep (ticket 08) is a separate hook. The transients expire on their own. Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
+Open: nothing schedules or listens on the cron hook since FW-3 ticket 03; the version-change, deactivate and uninstall routines in `meta-conductor.php` clear it, and nothing needs rescheduling; FW-3's own sweep (ticket 08) is a separate hook. The transients expire on their own. Whether `TaxonomyManager` is renamed with the rest or kept, since it is the handler wiring and not a legacy-named surface a user can see.
 
 Blocked by: —  •  Interacts with: FW-3 (closed), FW-63 (closed)
 

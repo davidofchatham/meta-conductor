@@ -456,6 +456,12 @@ $check('the date window reads Source, When, Effect',
 $check('the source preset select offers none, Pie Calendar and a filter-registered preset',
     array_keys($by_id['source_preset']['args']['options'] ?? []) === ['', 'pie_calendar', 'test_cal']
     && ($by_id['source_preset']['default'] ?? null) === '');
+$GLOBALS['mc_test_options'][\BWS\MetaConductor\Storage\OptionRuleStorage::OPTION_NAME] = ['term_rules' => [['source_preset' => 'gone_cal']]];
+$kept = array_column((new \BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules())->subfields(), null, 'id');
+unset($GLOBALS['mc_test_options'][\BWS\MetaConductor\Storage\OptionRuleStorage::OPTION_NAME]);
+$check('a stored preset whose plugin is gone stays an option and hides the boundary settings',
+    isset($kept['source_preset']['args']['options']['gone_cal'])
+    && in_array('gone_cal', $kept['start_source']['when']['source_preset']['not'] ?? [], true));
 $registered = \BWS\MetaConductor\Handlers\TermsFromDateWindowHandler::canonical(['source_preset' => 'test_cal']);
 $check('a filter-registered preset resolves to its keys and declared type',
     [$registered['start']['field'], $registered['end']['field'], $registered['start']['type'], $registered['allday_key'], $registered['event_key']]

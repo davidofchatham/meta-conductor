@@ -13,7 +13,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Dates from each post.** A start or end can be typed on the rule, with an optional time of day, or read from each post's ACF date or date-time field or from a meta key. All dates and times are in the site timezone.
 - **Near-boundary actions and *Supersedes*.** Four more action slots apply a term shortly before or after the start or the end, by a number of minutes, hours or days. *Supersedes* lets one action remove another's term while it is active, so *Starting soon* can displace *Upcoming*.
 - **Missing dates, all-day posts and presets.** *Missing date handling* either uses the one date alone or fills in the other from a duration. An all-day meta key makes both dates cover whole days. The *Pie Calendar* source preset reads that plugin's start, end, all-day and event values; other calendar plugins can register one through the `meta_conductor_temporal_source_presets` filter.
-- **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) and the next run continues.
+- **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) within the same time limit as the Apply page, and a follow-up run a minute later continues.
 
 ### Changed
 

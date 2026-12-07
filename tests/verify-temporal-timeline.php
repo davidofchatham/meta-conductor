@@ -574,27 +574,6 @@ if ($got !== ['2026-12-10 19:00', '2026-12-10 21:30']) {
     echo 'FAIL  edges of a post: ' . json_encode($got) . "\n";
 }
 
-// The boundary format probe.
-foreach ([
-    'datetime'   => [['2026-06-15 14:30:00', '2026-06-16 09:00'], 'datetime', true],
-    'date'       => [['2026-06-15', '2026-06-16'], 'date', true],
-    'Ymd'        => [['20260615'], 'ymd', false],
-    'timestamp'  => [['1781530200', 1781530200], 'timestamp', false],
-    'T-separated' => [['2026-06-15T14:30', '2026-06-15T14:30:00'], 'datetime_t', false],
-    'mixed'      => [['2026-06-15', '2026-06-15 14:30:00'], 'mixed', false],
-    'opaque'     => [['next Tuesday'], 'opaque', false],
-    'zoned'      => [['2026-06-15 14:30:00+02:00'], 'opaque', false],
-    'empties are not a format' => [['', null, '2026-06-15', []], 'date', true],
-    'nothing to read' => [['', null], null, false],
-] as $label => [$values, $want, $queries]) {
-    $total++;
-    $got = \BWS\MetaConductor\Core\TemporalSweep::boundary_format($values);
-    if ($got !== $want || in_array($got, \BWS\MetaConductor\Core\TemporalSweep::CASTABLE, true) !== $queries) {
-        $fail++;
-        echo "FAIL  probe, $label: expected " . json_encode($want) . ', got ' . json_encode($got) . "\n";
-    }
-}
-
 /** A row's edges as site-time strings, sorted. */
 $edges = function (string $label, array $row, array $want) use (&$fail, &$total, $tz): void {
     $total++;

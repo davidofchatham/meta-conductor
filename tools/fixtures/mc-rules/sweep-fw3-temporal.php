@@ -25,12 +25,14 @@
  *            crosses no edge does nothing, and a post outside the filter is left
  *            alone. Both hooks are scheduled; the old shared one has no
  *            listener.
- *   cron-acf     Two ACF date-time fields (the query path): a window that
+ *   cron-acf     Two ACF date-time fields: a window that
  *            opened is picked up with no save, a post with no edge since the
  *            last run is left alone.
- *   cron-piecal  The Pie Calendar preset (the scan path), the same.
+ *   cron-piecal  The Pie Calendar preset, the same; SQL narrows its T-separated
+ *                values.
  *   cron-cap     With the cap at 1, each run passes one post and the next run
- *            continues from the cursor.
+ *            continues from the cursor, with a follow-up run scheduled. A spent
+ *                time box stops a run after one post.
  *
  * Terms stand in for the phases: Featured = Upcoming, Inland = On now,
  * Archived = Past, West = Starting soon, East = Current. The filter is
@@ -63,6 +65,7 @@ use BWS\MetaConductor\Core\ExistingPostsApplier;
 use BWS\MetaConductor\Core\RuleChoice;
 use BWS\MetaConductor\Core\TemporalSweep;
 use BWS\MetaConductor\Core\TermDispatcher;
+use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler as Handler;
 use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
 use BWS\MetaConductor\Storage\StorageFactory;
@@ -132,6 +135,14 @@ function mc3_rule( $from, $to, $timed = false ) {
 	);
 }
 
+/** The posts SQL keeps as candidates for a rule's last hour. */
+function mc3_near( array $rule ) {
+	$canonical = Handler::resolve_fields( Handler::canonical( $rule ) );
+	$near      = new ReflectionMethod( TemporalSweep::class, 'near' );
+	$near->setAccessible( true );
+	return $near->invoke( null, $canonical, Handler::field_keys( $canonical ), time() - 3600, time() );
+}
+
 /** Fire a tier's cron hook as if it last ran $ago seconds back. */
 function mc3_cron( $tier, $ago ) {
 	update_option( TemporalSweep::LAST_RUN . $tier, time() - $ago, false );
@@ -182,11 +193,6 @@ function mc3_field_stage( array $rule, array $meta, $slug ) {
 	mc3_dispatcher()->drain();
 	delete_option( TemporalSweep::CURSOR . 'hourly' );
 	mc3_author( array( $rule ) );
-}
-
-/** The cached format of the one probed rule. */
-function mc3_format() {
-	return array_values( (array) get_option( TemporalSweep::FORMATS, array() ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -507,16 +513,12 @@ switch ( $step ) {
 			'topic-featured'
 		);
 		mc3_cron( 'hourly', 3600 );
-		mc_assert( 'probed as castable: the query path', mc3_format(), array( 'datetime' ) );
 		mc_assert( 'ACF window opened: On now, no save', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
 		mc_assert( 'no edge of its own since the last run: untouched', mc3_slugs( $b ), array( 'coastal', 'featured' ) );
-		// The probe is cached as castable; a timestamp under the same key must
-		// still be read.
+		// SQL cannot range a timestamp; it must still be read.
 		update_post_meta( $b, 'mc3_from', (string) ( time() - 600 ) );
 		mc3_cron( 'hourly', 3600 );
-		mc_assert( 'an uncastable value on the query path is still read', mc3_slugs( $b ), array( 'coastal', 'inland' ) );
-		mc3_author( array( $rule ) );
-		mc_assert( 'a settings save drops the probed format', mc3_format(), array() );
+		mc_assert( 'a value SQL cannot range is still read', mc3_slugs( $b ), array( 'coastal', 'inland' ) );
 		foreach ( array( $a, $b ) as $id ) {
 			delete_post_meta( $id, 'mc3_from' );
 			delete_post_meta( $id, 'mc3_to' );
@@ -546,7 +548,14 @@ switch ( $step ) {
 		mc3_stage( $b, array( 'topic-coastal', 'topic-featured' ) );
 		mc3_author( array( $rule ) );
 		mc3_cron( 'hourly', 3600 );
-		mc_assert( 'probed as T-separated: the scan path', mc3_format(), array( 'datetime_t' ) );
+		$near = mc3_near( $rule );
+		mc_assert( 'SQL keeps the T-separated event that just started', in_array( $a, $near, true ), true );
+		mc_assert( 'SQL drops the T-separated event from 2020', in_array( $b, $near, true ), false );
+		update_post_meta( $b, '_piecal_start_date', '20200101' );
+		update_post_meta( $b, '_piecal_end_date', '20200102' );
+		mc_assert( 'SQL drops an old Ymd value', in_array( $b, mc3_near( $rule ), true ), false );
+		update_post_meta( $b, '_piecal_end_date', '' );
+		mc_assert( 'SQL drops an empty value beside an old one', in_array( $b, mc3_near( $rule ), true ), false );
 		mc_assert( 'Pie Calendar event started: On now, no save', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
 		mc_assert( 'no edge of its own since the last run: untouched', mc3_slugs( $b ), array( 'coastal', 'featured' ) );
 		mc3_piecal_reset();
@@ -578,6 +587,7 @@ switch ( $step ) {
 		update_option( TemporalSweep::CURSOR . 'hourly', array( 'since' => $until - 3600, 'until' => $until, 'after' => $first - 1 ), false );
 		do_action( TemporalSweep::HOOKS['hourly'] );
 		mc_assert( 'run 1: the first post only', $slugs(), 'coastal,inland | coastal,featured' );
+		mc_assert( 'a follow-up run is scheduled', false !== wp_next_scheduled( TemporalSweep::HOOKS['hourly'] . TemporalSweep::MORE ), true );
 
 		// Put the first post back, so a repeat would show.
 		mc3_author( array() );
@@ -623,8 +633,14 @@ switch ( $step ) {
 		do_action( TemporalSweep::HOOKS['hourly'] );
 		$cursor = get_option( TemporalSweep::CURSOR . 'hourly' );
 		mc_assert( 'the read limit stops the run', $cursor['after'] ?? null, $items[9] );
+		do_action( TemporalSweep::HOOKS['hourly'] . TemporalSweep::MORE );
+		mc_assert( 'the follow-up run reads the rest', get_option( TemporalSweep::CURSOR . 'hourly' ), false );
+
+		add_filter( 'meta_conductor_apply_time_box', '__return_zero' );
+		update_option( TemporalSweep::LAST_RUN . 'hourly', time() - 3600, false );
 		do_action( TemporalSweep::HOOKS['hourly'] );
-		mc_assert( 'the next run reads the rest', get_option( TemporalSweep::CURSOR . 'hourly' ), false );
+		$cursor = get_option( TemporalSweep::CURSOR . 'hourly' );
+		mc_assert( 'a spent time box stops the run after one post', $cursor['after'] ?? null, $items[0] );
 		break;
 
 	case 'restore':
@@ -653,7 +669,8 @@ switch ( $step ) {
 			delete_option( TemporalSweep::LAST_RUN . $tier );
 			delete_option( TemporalSweep::CURSOR . $tier );
 		}
-		delete_option( TemporalSweep::FORMATS );
+		wp_clear_scheduled_hook( TemporalSweep::HOOKS['hourly'] . TemporalSweep::MORE );
+		wp_clear_scheduled_hook( TemporalSweep::HOOKS['daily'] . TemporalSweep::MORE );
 		mc_restore( array( $a, $b ) );
 
 		WP_CLI::log( '[restore] rules rebuilt from manifest, subjects reset.' );
