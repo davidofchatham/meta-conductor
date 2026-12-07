@@ -22,7 +22,8 @@ if (!defined('ABSPATH')) {
  * rule's reach, and reports which posts it changed.
  *
  * A PROVOCATION, NOT A PASS. It names posts to the term dispatcher —
- * `drain_post()` for each, then one `drain()` — and never calls an applier, a
+ * `drain_post()` for each, then `drain()` for the fan-out that post raised, so
+ * the time box counts it (#99) — and never calls an applier, a
  * dispatcher's `apply()` or a write primitive. That is what makes "bulk and
  * save cannot disagree" true by construction: there is only one pass, and this
  * is one more way of asking for it. H13 group 13 holds the body to it.
@@ -150,6 +151,12 @@ final class ExistingPostsApplier {
                 $before = self::snapshot($post_id, $fields);
                 $terms->drain_post($post_id);
                 $diff = self::diff($post_id, $before, self::snapshot($post_id, $fields));
+                // The post's fan-out passes here, inside the time box, so a
+                // large tree cannot outrun the deadline with nothing saved (#99).
+                // shortcut: one tree whose fan-out alone outlasts PHP's time
+                // limit still stalls the run; bound the drain itself (FW-82)
+                // once a real site has such a tree.
+                $terms->drain();
 
                 $state['cursor'] = $post_id;
                 $state['processed']++;
@@ -161,8 +168,7 @@ final class ExistingPostsApplier {
                 }
             }
 
-            // Fan-out and capture marks the passes raised, so children and
-            // dependents settle before the batch reports.
+            // Safety net: each post drained its own fan-out above.
             $terms->drain();
         } finally {
             TermDispatcher::clear_included_row();
@@ -189,7 +195,7 @@ final class ExistingPostsApplier {
             'done'      => $done,
             'changed'   => $state['changed'],
             'rows'      => $state['rows'],
-            'note'      => __('Changes the run made to other posts through fan-out (children, dependents) are not listed.', 'meta-conductor'),
+            'note'      => __('Changes the run made to other posts through fan-out (children, dependents) are not listed, and a post that an earlier post\'s fan-out already updated shows as unchanged.', 'meta-conductor'),
         ];
     }
 

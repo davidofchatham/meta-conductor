@@ -510,6 +510,20 @@ Blocked by: —  •  Interacts with: —
 
 ---
 
+#### FW-82 — Bound the queue drain by the run's time box
+
+Bulk apply and the temporal sweep check their time box between the posts they name, and each post's fan-out now drains before the next check (#99). One post whose fan-out alone outlasts PHP's `max_execution_time` still dies mid-drain with nothing saved, so the run restarts at that post forever. The fix is a `drain()` that stops at a deadline and hands its leftover dirty set to the run state, which the `shutdown` drain must then leave alone.
+
+Detail home: none; this row carries it. Left over from #99.
+
+Progress: Not started.
+
+Open: where the leftover set is stored (the bulk run's transient, the sweep's cursor option) and how the next batch re-marks it before naming new posts. Since #99 a dependent shared by many named posts is passed once per post that reaches it, not at most `MAX_PASSES_PER_DRAIN` times per batch; a bounded drain that spans posts could win that back.
+
+Blocked by: —  •  Interacts with: FW-3 (closed)
+
+---
+
 ### Admin tools and diagnostics
 
 Author-facing surfaces outside the rule editor: the Apply page and its follow-ups, validation, diagnostics, and standalone tools.

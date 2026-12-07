@@ -17,9 +17,9 @@ if (!defined('ABSPATH')) {
 
 /**
  * A PROVOCATION, NOT A PASS (architecture.md invariant 17): it picks posts and
- * names them to the term dispatcher, `drain_post()` for each and then one
- * `drain()`. It never calls an applier or a write primitive; H13 holds it to
- * that.
+ * names them to the term dispatcher, `drain_post()` and then `drain()` for
+ * each, so the post's fan-out counts against the time box (#99). It never
+ * calls an applier or a write primitive; H13 holds it to that.
  *
  * Each run looks for rule edges crossed in `(last run, now]`, openings and
  * closings alike. A rule with typed boundaries and a crossed edge names every
@@ -143,6 +143,11 @@ final class TemporalSweep {
                         break 2;
                     }
                     $terms->drain_post($post_id);
+                    // Its fan-out too, inside the time box (#99).
+                    // shortcut: one tree whose fan-out alone outlasts PHP's
+                    // time limit still stalls the run; bound the drain itself
+                    // (FW-82) once a real site has such a tree.
+                    $terms->drain();
                     $passed++;
                     break;
                 }
@@ -150,6 +155,7 @@ final class TemporalSweep {
             $read++;
             $last = $post_id;
         }
+        // Safety net: each post drained its own fan-out above.
         $terms->drain();
 
         if ($left) {

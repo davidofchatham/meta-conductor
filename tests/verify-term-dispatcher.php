@@ -60,7 +60,7 @@
  *      priority again; an applier called outside a pass writes nothing at all,
  *      which reads as an unconfigured rule.
  *  13. The EXISTING-POSTS APPLIER (FW-16 04) is a provocation, not a pass: it
- *      calls `drain_post()` per post and `drain()` once, never an `apply()`,
+ *      calls `drain_post()` then `drain()` per post (#99), never an `apply()`,
  *      an applier seam or a write primitive, and clears its one-time row
  *      override in a `finally`. Its preview (FW-16 06) reads the format pass
  *      through `compute()`, never drains, and clears the override the same way.
@@ -1123,6 +1123,27 @@ if (isset($fsrc)) {
     }
 }
 
+// Whether `->drain()` follows the first `->drain_post(` without leaving its
+// block: a drain only after the loop runs the whole fan-out past the time box
+// check, and a large tree then dies with nothing saved (#99).
+$drains_in_block = static function (string $body): bool {
+    $at = strpos($body, '->drain_post(');
+    if ($at === false) {
+        return false;
+    }
+    $depth = 0;
+    for ($i = $at, $n = strlen($body); $i < $n; $i++) {
+        if ($body[$i] === '{') {
+            $depth++;
+        } elseif ($body[$i] === '}' && --$depth < 0) {
+            return false;
+        } elseif ($depth === 0 && substr_compare($body, '->drain()', $i, 9) === 0) {
+            return true;
+        }
+    }
+    return false;
+};
+
 // --- 13. The existing-posts applier goes through the queue (FW-16 04) -------
 // Bulk and save cannot disagree only if bulk IS a save's pass: it names posts
 // and asks the drain for them, and never reaches an applier or a write itself.
@@ -1137,8 +1158,8 @@ if (!is_file($applier_file)) {
     if ($batch === null) {
         $errors[] = 'ExistingPostsApplier::run_batch() not found (FW-16 04).';
     } else {
-        if (strpos($batch, '->drain_post(') === false || strpos($batch, '->drain()') === false) {
-            $errors[] = 'run_batch() must pass each post with drain_post() and then drain() once, so fan-out and capture marks settle before the report (FW-16 04).';
+        if (!$drains_in_block($batch)) {
+            $errors[] = 'run_batch() must pass each post with drain_post() and then drain() in the same loop body, so the fan-out counts against the time box (FW-16 04, #99).';
         }
         if (!preg_match('/\}\s*finally\s*\{[^}]*clear_included_row\(/s', $batch)) {
             $errors[] = 'run_batch() does not clear the one-time row override in a `finally` — a throwing batch would leave a disabled rule running in every later pass of the request (FW-16 04).';
@@ -1265,8 +1286,8 @@ if (!is_file($sweep_file)) {
 } else {
     $ssrc = $strip_comments((string) file_get_contents($sweep_file));
     $run  = $method_body($ssrc, 'run');
-    if ($run === null || strpos($run, '->drain_post(') === false || strpos($run, '->drain()') === false) {
-        $errors[] = 'TemporalSweep::run() must pass each post with drain_post() and then drain() once (FW-3).';
+    if ($run === null || !$drains_in_block($run)) {
+        $errors[] = 'TemporalSweep::run() must pass each post with drain_post() and then drain() in the same loop body, so the fan-out counts against the time box (FW-3, #99).';
     }
     foreach (array_merge(['::apply(', '->apply(', 'apply_to_data', 'run_pass(', 'wp_update_post', 'update_post_meta'], $write_primitives) as $effect) {
         if (strpos($ssrc, $effect) !== false) {
