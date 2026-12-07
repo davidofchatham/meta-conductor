@@ -168,37 +168,62 @@ if (!function_exists('bws_meta_manager_init')) {
 	}
 
 	/**
-	 * Plugin uninstall hook (for complete removal)
+	 * Plugin uninstall, run by uninstall.php when the plugin is deleted.
+	 *
+	 * Always clears what is useless without the plugin: cron events,
+	 * transients, caches and the dead tables. The rules, every other option
+	 * and the plugin's post bookkeeping go only when the General tab's
+	 * "Delete all data" toggle (`delete_data_on_uninstall`) is on, so a
+	 * delete-and-reinstall keeps the rules by default.
+	 *
+	 * Single site only: on multisite WordPress runs this once, in the main
+	 * site's context, and other sites keep their data.
+	 *
+	 * Literal names throughout: the plugin is inactive, so no autoloader.
 	 */
-	function bws_taxonomy_manager_uninstall() {
-		// Remove all options
-		delete_option('bws_meta_conductor_settings');
-		delete_option('bws_meta_conductor_version');
-		delete_option('bws_mc_slug_escalation_schema');
-		delete_option('bws_mc_rule_type_id_schema');
-		delete_option('bws_mc_related_post_merge_schema');
-		delete_option('bws_title_slug_rule_status');
-		delete_option('bws_taxonomy_manager_settings'); // legacy
-		delete_option('bws_taxonomy_manager_version');  // legacy
-		
-		// Remove any transients
+	function meta_conductor_uninstall() {
+		$settings = get_option('bws_meta_conductor_settings');
+		$delete_data = is_array($settings) && ($settings['delete_data_on_uninstall'] ?? false) === true;
+
 		delete_transient('bws_taxonomy_manager_activated');
-		
-		// Clear all scheduled events
+		delete_transient('bws_taxonomy_manager_warnings');
+
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
-		// Literal names: no autoloader at uninstall, the plugin is inactive.
 		foreach (array('hourly', 'daily') as $tier) {
 			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier);
 			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier . '_more');
+		}
+
+		bws_meta_conductor_drop_unused_tables();
+		bws_taxonomy_manager_clear_caches();
+
+		if (!$delete_data) {
+			return;
+		}
+
+		foreach (array(
+			'bws_meta_conductor_settings',
+			'bws_meta_conductor_version',
+			'bws_meta_conductor_apply',
+			'bws_mc_collision_warnings',
+			'bws_mc_slug_escalation_schema',
+			'bws_mc_rule_type_id_schema',
+			'bws_mc_related_post_merge_schema',
+			'bws_title_slug_rule_status',
+			'bws_taxonomy_manager_settings', // legacy
+			'bws_taxonomy_manager_version',  // legacy
+			'external_updates-meta-conductor', // Plugin Update Checker state
+		) as $option) {
+			delete_option($option);
+		}
+		foreach (array('hourly', 'daily') as $tier) {
 			delete_option('bws_mc_temporal_last_run_' . $tier);
 			delete_option('bws_mc_temporal_cursor_' . $tier);
 		}
-		
-		// Remove database tables if they exist
-		bws_meta_conductor_drop_unused_tables();
-		
-		// Clear all caches
-		bws_taxonomy_manager_clear_caches();
+
+		foreach (array('_bws_auto_terms', '_bws_raw_title', '_bws_applied_title') as $meta_key) {
+			delete_post_meta_by_key($meta_key);
+		}
 	}
 	
 	/**
@@ -318,10 +343,8 @@ if (!function_exists('bws_meta_manager_init')) {
 	 */
 	register_activation_hook(__FILE__, 'bws_taxonomy_manager_activate');
 	register_deactivation_hook(__FILE__, 'bws_taxonomy_manager_deactivate');
-	
-	// For uninstall, use separate file as per WordPress standards
-	// Create uninstall.php file with the uninstall function
-	
+	// Uninstall: uninstall.php calls meta_conductor_uninstall().
+
 	/**
 	 * Check version on `init` priority 5, BEFORE WireframeBootstrap::boot()
 	 * (priority 10) and on every request type. On `admin_init` the boot-time

@@ -74,6 +74,8 @@ The *Set a field from a related post* rule, in the *Auto-Set & Restrict* list be
 
 **A date rule owns every term its actions name.** Each time it runs on a post it removes the ones that are not active, including a term an editor added by hand. Its filters now limit removal too, and its own hourly and daily sweep replaces the old daily cleanup.
 
+**Deleting the plugin can now remove its data.** Turn on *Delete all data when the plugin is deleted* on the General tab first if that is what you want: deleting the plugin then removes every rule and setting, and the plugin's bookkeeping on posts. It is off by default, so deleting and reinstalling keeps your rules. Either way, deleting the plugin now clears its scheduled events and temporary data, which it used to leave behind.
+
 = 0.12.0 =
 
 **New rule type: *Set a field from a related post*.** Nothing changes for existing rules. See *Copying a field from a related post* above.

@@ -14,6 +14,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Near-boundary actions and *Supersedes*.** Four more action slots apply a term shortly before or after the start or the end, by a number of minutes, hours or days. *Supersedes* lets one action remove another's term while it is active, so *Starting soon* can displace *Upcoming*.
 - **Missing dates, all-day posts and presets.** *Missing date handling* either uses the one date alone or fills in the other from a duration. An all-day meta key makes both dates cover whole days. The *Pie Calendar* source preset reads that plugin's start, end, all-day and event values; other calendar plugins can register one through the `meta_conductor_temporal_source_presets` filter.
 - **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) within the same time limit as the Apply page, and a follow-up run a minute later continues.
+- **Delete all data when the plugin is deleted.** A new *Uninstall* section on the General tab, off by default. On, deleting the plugin removes every rule, every other plugin option (including the update checker's) and the plugin's post meta (`_bws_auto_terms`, `_bws_raw_title`, `_bws_applied_title`). Terms and titles already written to posts stay. On multisite only the main site is cleaned.
 
 ### Changed
 
@@ -24,6 +25,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **Deleting the plugin now cleans up after it** (#97). The uninstall routine was never wired up, so a deleted plugin left everything in the database. It now always clears its scheduled events, its activation notices, its caches and its leftover tables. Rules and settings stay unless *Delete all data when the plugin is deleted* is on, so a delete-and-reinstall keeps them by default.
 - **An impossible date-time written as `YYYY-MM-DDTHH:MM` (with or without seconds) no longer rolls over to a later date.** A value such as `2026-02-30T10:00` now reads as no date, so a date token over it renders empty. Before, it rendered as 2 March. No stored shape changes.
 - **A date rule with an incomplete or invalid window does nothing.** If a typed date is missing or is not a real date, or a typed start is not before its typed end, the rule neither adds nor removes any term, on save or in a sweep. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires a typed date, so a missing one comes only from a hand-written or imported rule.
 

@@ -802,4 +802,4 @@ The rename splits by layer: anything users, translators or the WP admin UI see d
 | Option keys, nonce actions, hook/filter prefix | `bws_meta_conductor_*` |
 | JS localized object | `bwsMetaConductor` |
 
-The internal function names `bws_meta_manager_init` and `bws_taxonomy_manager_activate` / `_deactivate` / `_uninstall` still carry the old prefix. They are not user-facing and nothing depends on them, so rename them when you are already touching that code.
+The internal function names `bws_meta_manager_init` and `bws_taxonomy_manager_activate` / `_deactivate` still carry the old prefix (the uninstall routine is now `meta_conductor_uninstall()`, called from `uninstall.php`). They are not user-facing and nothing depends on them, so rename them when you are already touching that code.

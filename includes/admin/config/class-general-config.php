@@ -22,6 +22,28 @@ class GeneralConfig {
             'title'    => __('General', 'meta-conductor'),
             'sections' => [
                 self::conflict_handling_section(),
+                self::uninstall_section(),
+            ],
+        ];
+    }
+
+    /**
+     * Opt-in data removal on plugin delete. Read raw by
+     * meta_conductor_uninstall() in meta-conductor.php; off by default, so a
+     * delete-and-reinstall keeps the rules.
+     */
+    private static function uninstall_section(): array {
+        return [
+            'id'     => 'uninstall',
+            'title'  => __('Uninstall', 'meta-conductor'),
+            'fields' => [
+                [
+                    'id'          => 'delete_data_on_uninstall',
+                    'type'        => 'toggle',
+                    'label'       => __('Delete all data when the plugin is deleted', 'meta-conductor'),
+                    'description' => __('Deleting the plugin then removes every rule and setting, and the bookkeeping it keeps on posts. Terms and titles already written to posts stay. Off: deleting the plugin keeps all of it, so a reinstall picks up where it left off.', 'meta-conductor'),
+                    'default'     => false,
+                ],
             ],
         ];
     }
