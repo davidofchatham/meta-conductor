@@ -14,11 +14,12 @@
  * and four of the six term types can be read that way. Two cannot:
  * `terms_from_date_window` and `terms_from_trigger_term` have **no `taxonomy` subfield at all**
  * (H11's expected-visible map is the proof) — they are **term-pairing** types
- * that identify their write target by `target_term_id` alone. So the detector
- * resolves each rule's **effect target** rather than reading one field name:
+ * that name their write targets as terms: `target_term_id` for the trigger
+ * rule, one term per action for the date window. So the detector resolves each
+ * rule's **effect targets** rather than reading one field name:
  *
  *   - a whole taxonomy, for the four types that declare one;
- *   - one term, for the two term-pairing types;
+ *   - each named term, for the two term-pairing types;
  *   - the post's own title/slug fields, for the title/slug rule;
  *   - one ACF field, by its field KEY, for the Computed field rule — or one
  *     subfield of one repeater (`row|…`), for its row-target form. Two rules
@@ -42,6 +43,11 @@
  * the non-term kinds are real — with the second conjunct (architecture.md invariant 19) attached
  * (reaches intersect AND jurisdictions overlap). Nothing here should be read as
  * "shared reach alone implies contention".
+ *
+ * One piece of the filter gate is read: two date-window rows whose windows come
+ * from post fields alone, over no common meta key, are not paired. Each only
+ * considers posts holding one of its keys. A post holding keys of both is not
+ * detected. Comparing filter gates in general is not done.
  *
  * The claim axis is not consulted either, for the same reason: two purely
  * contributing rules cannot in fact fight, but establishing that per type is
@@ -73,6 +79,7 @@ use BWS\MetaConductor\Admin\Config\ConfigHelpers;
 use BWS\MetaConductor\Handlers\TermsFromTermHierarchyHandler;
 use BWS\MetaConductor\RuleTypes\FieldFromRelatedPostRules;
 use BWS\MetaConductor\RuleTypes\RestrictTermsByLevelRules;
+use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\RuleTypes\TermsFromTermHierarchyRules;
 use BWS\MetaConductor\RuleTypes\Registry;
 use BWS\MetaConductor\RuleTypes\TermsFromTriggerTermRules;
@@ -206,6 +213,7 @@ class CollisionDetector {
                     'row'        => $row,
                     'key'        => self::canonical_key($key),
                     'post_types' => $descriptor->written_post_types($row),
+                    'boundary_keys' => $descriptor instanceof TermsFromDateWindowRules ? $descriptor->boundary_keys($row) : [],
                 ];
             }
         }
@@ -222,6 +230,9 @@ class CollisionDetector {
                     continue;
                 }
                 if (!self::post_types_overlap($a['post_types'], $b['post_types'])) {
+                    continue;
+                }
+                if ($a['boundary_keys'] && $b['boundary_keys'] && !array_intersect($a['boundary_keys'], $b['boundary_keys'])) {
                     continue;
                 }
 

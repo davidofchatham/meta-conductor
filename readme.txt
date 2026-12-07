@@ -14,7 +14,8 @@ Rule-based automation for WordPress taxonomies, meta fields, post titles/slugs, 
 
 Meta Conductor adds rule-driven automation to WordPress taxonomies and meta fields:
 
-* Auto-set terms based on hierarchy, related terms, or date windows
+* Auto-set terms based on hierarchy or related terms
+* Set terms from dates: tag posts before, during and after a window typed on the rule or read from each post's date fields (Pie Calendar events included)
 * Set a post's terms from a related post: its parent, or the posts an ACF relationship field names
 * Generate titles and slugs from token patterns with collision avoidance
 * Store a composed value (a display name, a roster line) in an ACF field, or in one subfield of every row of a repeater, from the same token patterns
@@ -66,6 +67,12 @@ The *Set a field from a related post* rule, in the *Auto-Set & Restrict* list be
 * *Apply to Existing Posts* runs the rule over posts that already exist, and its preview lists every field a group copy would write.
 
 == Upgrade Notes ==
+
+= 0.13.0 =
+
+**Date window rules need re-entry.** *Set terms from a date window* is now *Set terms from dates*, and its single target term is replaced by a list of *Actions*, each naming when it applies and which term. Nothing is converted. **Before updating, write down each date window rule's target term.** After updating, a saved rule keeps its dates but does nothing until you add an action: *During the window* with that term gives the old effect. **Then run *Apply to Existing Posts* on each rule.** Adding an action changes no post by itself, and the sweep only picks up a window that opens or closes from then on, so posts already inside or past a window stay as they are until they are saved or the rule is applied.
+
+**A date rule owns every term its actions name.** Each time it runs on a post it removes the ones that are not active, including a term an editor added by hand. Its filters now limit removal too, and its own hourly and daily sweep replaces the old daily cleanup.
 
 = 0.12.0 =
 
@@ -129,6 +136,9 @@ Full detail, including the two post-status corrections and the storage migration
 See CHANGELOG.md in the plugin directory for the full release log.
 
 == Upgrade Notice ==
+
+= 0.13.0 =
+Date window rules are now *Set terms from dates* and need their terms re-entered. Write down each rule's target term before updating.
 
 = 0.11.1 =
 Fixes the 0.11.0 upgrade showing "unknown rule type" on the first admin load. The rule-type conversion now runs on every request, before the rules tab loads.

@@ -336,19 +336,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
 
     A converted handler may keep an allow-listed **capture** hook — one that only snapshots pre-write state into a request-scoped queue, because the state it reads does not survive the write (#12). Capture is not execution; the captured value is consumed by the applier during a pass. The allow-list is each descriptor's `capture_hooks()`; `terms_from_related_post` declares the union of its two relationships' hooks: the term-removal capture of the `parent` relationship (#62, see the cross-entity bullet below) and the two ACF update filters plus post deletion of the `acf` relationship (#63). H13 checks both halves — that the hook is registered, and that its callback writes nothing.
 
-    **A provocation names entities; the pass decides their fate (#61).** Not
-    every entry point is one of the dispatcher's own hooks — bulk apply and
-    `terms_from_date_window`'s daily expiry sweep are ordinary callers. Both mark entities
-    dirty and drain; neither applies a rule. The sweep is the instructive one,
-    because it used to do the opposite: it removed its own rule's target term
-    from each post it found, which is one rule executed alone, outside any pass,
-    in handler-map order. A term written that way was invisible to every rule
-    that should have consumed it until somebody re-saved the post. Selecting the
-    posts is the sweep's job; what happens to them is the pass's, which is what
-    makes "the same pass however provoked" (CONTEXT.md → **Pass**) true of cron
-    as well as of a save. A converted handler's non-apply hook therefore lives
-    at its registration site — `TaxonomyManager` — not in the handler, so
-    "a converted handler registers nothing" stays a line H13 can hold.
+    **A provocation names entities; the pass decides their fate (#61).** Not every entry point is one of the dispatcher's own hooks — bulk apply and a cron sweep are ordinary callers. Both mark entities dirty and drain; neither applies a rule. The date window's old expiry sweep is the instructive one, because it first did the opposite: it removed its own rule's target term from each post it found, which is one rule executed alone, outside any pass, in handler-map order. A term written that way was invisible to every rule that should have consumed it until somebody re-saved the post. Selecting the posts is a sweep's job; what happens to them is the pass's, which is what makes "the same pass however provoked" (CONTEXT.md → **Pass**) true of cron as well as of a save. A converted handler's non-apply hook therefore lives at its registration site — `TaxonomyManager` — not in the handler, so "a converted handler registers nothing" stays a line H13 can hold. The temporal rule's sweep is `Core\TemporalSweep` (FW-3), one hook per tier, hourly and daily. It looks for edges (a boundary, or a boundary shifted by an action's offset) since the tier's last run. A rule with typed boundaries and a crossed edge names its whole gate set; a rule with a field boundary names the posts whose own edges crossed. For the latter, SQL narrows the candidates unless the other boundary is typed: it ranges `Ymd` and `Y-m-d` values (with or without a clock time) and keeps every other value, and the per-post edge check decides either way. A run passes at most a capped number of posts (filter `meta_conductor_temporal_sweep_cap`) within the bulk apply's time box, and leaves a cursor, so a follow-up run a minute later finishes the same window.
 
     **A delta is not available to an applier, so a rule that wanted one must be
     restated in terms of live state (#61).** `related`'s removal used to read
@@ -436,20 +424,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
     ACF-mirror-lag bounce *and* distinguishes a remove-then-re-add in the same
     request, which the pre-#62 blanket exclude list could not.
 
-    **A second question live state cannot answer: which terms did the author just
-    add?** *Term count limit* needs it to keep the editor's choice over an older
-    term when a post exceeds the cap. `RestrictTermCountHandler` captures it on
-    `set_object_terms` as `new − old` term IDs per object and taxonomy. It
-    records only writes made OUTSIDE a pass (`TermDispatcher::any_pass_active()`),
-    so a term another rule adds above the count rule is rule output, not the
-    author's edit, and the authored rule order still decides. The memo is
-    request-lifetime instance state, read by the applier and never consumed, so a
-    second pass in the same request picks the same survivors. It is NOT
-    provenance and does not reopen invariant 19: nothing is persisted. With no
-    delta (bulk apply, the daily cron, a save that touched no terms, a field-only
-    ACF write) selection falls back to the deepest terms, then the lowest term
-    ID. `Core\TermCountSurvivors::select()` is the pure function that owns that
-    ordering.
+    **A second question live state cannot answer: which terms did the author just add?** *Term count limit* needs it to keep the editor's choice over an older term when a post exceeds the cap. `RestrictTermCountHandler` captures it on `set_object_terms` as `new − old` term IDs per object and taxonomy. It records only writes made OUTSIDE a pass (`TermDispatcher::any_pass_active()`), so a term another rule adds above the count rule is rule output, not the author's edit, and the authored rule order still decides. The memo is request-lifetime instance state, read by the applier and never consumed, so a second pass in the same request picks the same survivors. It is NOT provenance and does not reopen invariant 19: nothing is persisted. With no delta (bulk apply, a cron sweep, a save that touched no terms, a field-only ACF write) selection falls back to the deepest terms, then the lowest term ID. `Core\TermCountSurvivors::select()` is the pure function that owns that ordering.
 
     **Rejected** (the lock, trigger and queue bullets above carry their own reasons: a request-scoped lock, a per-taxonomy lock, trigger-filtered passes, and per-handler guards kept as defence in depth):
 
@@ -522,8 +497,8 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
       The obvious predicate — shared `taxonomy` plus overlapping post types —
       reads four of the six term types and is *blind* to the other two:
       `terms_from_date_window` and `terms_from_trigger_term` have no `taxonomy` subfield at all
-      (H11's expected-visible map is the proof) and name their target by
-      `target_term_id`. So the target key is a taxonomy for the four that
+      (H11's expected-visible map is the proof) and name their targets as terms
+      (`target_term_id`, or one per date-window action). So the target key is a taxonomy for the four that
       declare one, a **term** for the two term-pairing types, and the
       title/slug fields for the format kind. Keying the term-pairing types on
       the term rather than on the term's taxonomy is deliberate: two date rules
@@ -554,6 +529,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
       term that each remove it (#69, the mutual annihilation that is the cost of
       retroactive ownership — see *Rejected: provenance* below) say so. Two format rules on one post
       type say the lower one never runs.
+    - **Two temporal rules reading different date fields do not pair.** Each is gated to the posts holding its own keys, so a shared term is not contended; the conditions and the case accepted unreported are in CONTEXT.md → **Boundary-key disjointness**. This is the one gate the detector reads.
     - **Two surfaces, one detector.** `settings_saved` — and `settings_reset`,
       which wipes the very rules a stored finding names — recompute from storage
       and persist into the detector's own option, rendered as the notice leading
@@ -725,6 +701,8 @@ The identity therefore travels in the stored value, which is also the select's o
 - **field_key** is what separates the twins.
 
 Three lookups consume it — the bidirectional partner resolution, the target-post-type eligibility pre-filter, and the row-title label — all through `$key ?: $name`. A legacy two-part value parses to an empty key and resolves by name: pre-#25 behavior, never worse. The 0.9.x one-shot backfilled keys where the name resolved to exactly one field and **left an ambiguous name alone** rather than guessing at a field the author never chose; those rows keep working by name until re-picked, which the group-titled option labels make possible. The backfill itself was deleted after 0.9.x, the two-part parser was not.
+
+The temporal rule's boundary fields are the exception to `$key ?: $name`: they have no two-part rows, and the field's type decides how its value reads, so a key that no longer resolves to a date field makes the rule do nothing rather than falling back to the name.
 
 ## Effect-kind rule lists
 

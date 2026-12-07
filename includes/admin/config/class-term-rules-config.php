@@ -68,6 +68,7 @@ namespace BWS\MetaConductor\Admin\Config;
 
 use BWS\MetaConductor\Admin\CollisionDetector;
 use BWS\MetaConductor\RuleTypes\FieldFromRelatedPostRules;
+use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\RuleTypes\Registry;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
 
@@ -156,6 +157,7 @@ class TermRulesConfig {
             'fields'      => array_values(array_filter([
                 // Null off the settings screen and when nothing is flagged.
                 FieldFromRelatedPostRules::loop_notice(),
+                TermsFromDateWindowRules::supersedes_notice(),
                 [
                     'id'    => OptionRuleStorage::KIND_TERM,
                     'type'  => 'repeater',
@@ -207,10 +209,9 @@ class TermRulesConfig {
             $pick('type', 'enabled', 'taxonomy', 'hierarchical_taxonomy_note', 'acf_taxonomy_note'),
             $groups['body'],
             [
-                // Shared by the related-term rule and the date window, and
-                // AFTER the type groups so it reads below each one's trigger
-                // or window. Ids are unique per repeater (H11), so it is
-                // declared once here rather than in either descriptor.
+                // The trigger rule's effect, AFTER the type groups so it reads
+                // below the trigger. Ids are unique per repeater (H11), so it is
+                // declared once here rather than in the descriptor.
                 [
                     'id'         => 'target_term_id',
                     'type'       => 'select',
@@ -229,6 +230,7 @@ class TermRulesConfig {
             $pick('conflict_handling', 'field_copy_claim_note'),
             $pick('limits_heading', 'post_types', 'hierarchical_post_type_note', 'post_status', 'acf_status_note', 'field_copy_status_note'),
             $groups['limit'],
+            $groups['tail'],
             [
                 // Snapshot row title (V11/§I.label). Not user-editable;
                 // assembled at save by WireframeBootstrap::snapshot_term_rule_labels.
@@ -353,10 +355,14 @@ class TermRulesConfig {
                     'content' => '<p>' . esc_html__('Terms are copied within each chosen taxonomy, by ID — the same taxonomy on both ends of the relationship.', 'meta-conductor') . '</p>',
                 ],
             ],
-            // The heading for the limits block. UNGATED like `post_status`, the
-            // one limit every type shows, and it carries no value, so nothing
-            // can be dropped by it. Plain variant: a heading, not a note.
-            ConfigHelpers::limits_heading(),
+            // The heading for the limits block. Shown on an untyped row and on
+            // every type but one that heads its own scope fields; it carries no
+            // value, so nothing can be dropped by the gate. Plain variant: a
+            // heading, not a note.
+            ConfigHelpers::limits_heading(['conditions' => ConfigHelpers::type_gate('', ...array_values(array_filter(
+                self::types(),
+                static fn(string $type): bool => !Registry::get($type)->heads_own_limits()
+            )))]),
             // Gated to the types that read it: every type here since FW-61 04,
             // where the ACF relationship took it as an optional narrowing of the
             // receiving post (empty = no extra narrowing). Every type that

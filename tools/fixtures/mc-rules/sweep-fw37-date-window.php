@@ -7,12 +7,11 @@
  *        a gate, not a condition: the rule stops looking at the post.
  *   §6k  An expired rule leaves a post outside its filter alone on save; the
  *        control post inside the filter loses the term.
- *   §6l  The same on the cron path: the sweep neither selects nor strips the
- *        post outside the filter.
+ *   (§6l, the cron path, went with the shared daily sweep in FW-3.)
  *   §6m  A malformed window (reversed range, unparseable start, unparseable
- *        end) touches nothing, on save and on cron.
+ *        end) touches nothing.
  *
- * Before FW-37, §6k/§6l stripped the term from the post outside the filter,
+ * Before FW-37, §6k stripped the term from the post outside the filter,
  * and §6m removed (reversed, unparseable start) or applied (unparseable end).
  *
  * Rules are authored by hand, one step per eval (rules are read through a
@@ -21,7 +20,6 @@
  * Usage:
  *   wp eval-file .../sweep-fw37-date-window.php leave-filter  # §6j
  *   wp eval-file .../sweep-fw37-date-window.php expired-save  # §6k
- *   wp eval-file .../sweep-fw37-date-window.php expired-cron  # §6l
  *   wp eval-file .../sweep-fw37-date-window.php malformed     # §6m
  *   wp eval-file .../sweep-fw37-date-window.php restore
  *
@@ -86,7 +84,7 @@ function mc37_rule( $start, $end, $target_slug, $gated = true ) {
 		'post_types'     => array( 'mc_item' ),
 		'start_date'     => $start,
 		'end_date'       => $end,
-		'target_term_id' => mc_tid( $target_slug ),
+		'actions'        => array( array( 'slot' => 'during', 'term' => array( mc_tid( $target_slug ) ) ) ),
 	);
 	if ( $gated ) {
 		$row['filter_terms'] = array( mc_tid( 'topic-coastal' ) );
@@ -126,19 +124,6 @@ switch ( $step ) {
 		mc_assert( '§6k  control: expired, inside the filter: term removed', mc37_slugs( $b ), array( 'coastal' ) );
 		break;
 
-	case 'expired-cron':
-		$a = mc_pid( 'item-solo-a' );
-		$b = mc_pid( 'item-solo-b' );
-
-		mc37_stage( $a, array( 'topic-archived' ) );
-		mc37_stage( $b, array( 'topic-archived', 'topic-coastal' ) );
-		mc37_author( array( mc37_rule( mc37_day( -30 ), mc37_day( -2 ), 'topic-archived' ) ) );
-
-		do_action( 'bws_taxonomy_manager_cleanup' );
-		mc_assert( '§6l  cron, outside the filter: term kept', mc37_slugs( $a ), array( 'archived' ) );
-		mc_assert( '§6l  control: cron, inside the filter: term removed', mc37_slugs( $b ), array( 'coastal' ) );
-		break;
-
 	case 'malformed':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -158,9 +143,6 @@ switch ( $step ) {
 		mc37_dispatcher()->run_pass( $b );
 		mc_assert( '§6m  save: malformed windows remove nothing', mc37_slugs( $a ), array( 'archived' ) );
 		mc_assert( '§6m  save: malformed windows apply nothing', mc37_slugs( $b ), array() );
-
-		do_action( 'bws_taxonomy_manager_cleanup' );
-		mc_assert( '§6m  cron: malformed windows remove nothing', mc37_slugs( $a ), array( 'archived' ) );
 		break;
 
 	case 'restore':
@@ -180,5 +162,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use leave-filter | expired-save | expired-cron | malformed | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use leave-filter | expired-save | malformed | restore." );
 }

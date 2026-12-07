@@ -7,11 +7,11 @@
 
 namespace BWS\MetaConductor;
 
-use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler;
 use BWS\MetaConductor\RuleTypes\Registry;
 use BWS\MetaConductor\Core\AcfWriteQueue;
 use BWS\MetaConductor\Core\TermDispatcher;
 use BWS\MetaConductor\Core\FormatDispatcher;
+use BWS\MetaConductor\Core\TemporalSweep;
 
 // Prevent direct access
 if (!defined('ABSPATH')) {
@@ -158,14 +158,12 @@ class TaxonomyManager {
             }
         }
 
-        // Time-based's daily sweep (#61). It lives HERE rather than in
-        // TermsFromDateWindowHandler::init_hooks() because a converted handler must
-        // register nothing at all — that is the bright line H13 holds, and
-        // "nothing except the one hook that only enqueues" is not a line a
-        // static check can hold. The sweep is a provocation like bulk apply,
-        // not an apply: it selects the posts an expired rule still holds, marks
-        // them dirty on the dispatcher above and drains ordered passes.
-        add_action('bws_taxonomy_manager_cleanup', array($this->handlers[Registry::for_handler(TermsFromDateWindowHandler::class)->type()], 'cleanup_expired_rules'));
+        // The temporal rule's cron sweep (FW-3). Registered here, not in the
+        // handler, so a converted handler registers nothing (H13).
+        foreach (TemporalSweep::HOOKS as $tier => $hook) {
+            add_action($hook, $run = fn() => TemporalSweep::run($tier, $this->handlers['terms_from_date_window']));
+            add_action($hook . TemporalSweep::MORE, $run);
+        }
 
         // AC-agnostic ACF write queue (#42). Watches ACF's own write filter, so
         // EVERY write that bypasses the save_post family — AC v7 inline/bulk,

@@ -140,11 +140,6 @@ if (!function_exists('bws_meta_manager_init')) {
 		delete_option('bws_taxonomy_manager_settings');
 		delete_option('bws_taxonomy_manager_version');
 		
-		// Schedule cleanup for expired time-based rules
-		if (!wp_next_scheduled('bws_taxonomy_manager_cleanup')) {
-			wp_schedule_event(time(), 'daily', 'bws_taxonomy_manager_cleanup');
-		}
-		
 		// Set activation flag for welcome screen
 		set_transient('bws_taxonomy_manager_activated', true, 30);
 		
@@ -158,6 +153,9 @@ if (!function_exists('bws_meta_manager_init')) {
 	function bws_taxonomy_manager_deactivate() {
 		// Clear scheduled events
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
+		if (class_exists(\BWS\MetaConductor\Core\TemporalSweep::class)) {
+			\BWS\MetaConductor\Core\TemporalSweep::unschedule();
+		}
 		
 		// Clear any transients
 		delete_transient('bws_taxonomy_manager_activated');
@@ -188,6 +186,13 @@ if (!function_exists('bws_meta_manager_init')) {
 		
 		// Clear all scheduled events
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
+		// Literal names: no autoloader at uninstall, the plugin is inactive.
+		foreach (array('hourly', 'daily') as $tier) {
+			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier);
+			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier . '_more');
+			delete_option('bws_mc_temporal_last_run_' . $tier);
+			delete_option('bws_mc_temporal_cursor_' . $tier);
+		}
 		
 		// Remove database tables if they exist
 		bws_meta_conductor_drop_unused_tables();
@@ -242,11 +247,20 @@ if (!function_exists('bws_meta_manager_init')) {
 			\BWS\MetaConductor\Storage\StorageFactory::get_instance()->clear_cache();
 		}
 
+		// FW-3: the temporal sweep's cron events. Every request rather than on
+		// activation or a version change: the autoloader is not loaded during the
+		// activation hook, and a reactivation changes no version.
+		if (version_compare(PHP_VERSION, '8.1', '>=')) {
+			\BWS\MetaConductor\Core\TemporalSweep::schedule();
+		}
+
 		if ($current_version !== META_CONDUCTOR_VERSION) {
 			// The Data Conversion page was deleted with the Apply page's arrival.
 			// Its hourly cleanup event would otherwise keep firing into a hook
 			// nothing listens on. Idempotent.
 			wp_clear_scheduled_hook('bws_meta_manager_conversion_cleanup');
+			// Likewise the date window's old daily sweep (FW-3).
+			wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
 
 			// No table the plugin ever created has a reader or writer left. Idempotent.
 			bws_meta_conductor_drop_unused_tables();

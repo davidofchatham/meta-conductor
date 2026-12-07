@@ -20,7 +20,8 @@
  *   4. The named contradictions — #51's ancestors pair, #69's cancelling pair,
  *      the format kind's first-match-wins — and the generic fallback.
  *   5. The advisory's boundaries: disabled rows, half-authored rows, disjoint
- *      post types, and the date window NOT being a disjointness signal.
+ *      post types, and the date window's dates NOT being a disjointness signal
+ *      (disjoint boundary KEYS are).
  *
  * Run:  php tests/verify-collision-detector.php   (local PHP CLI, no WP needed)
  *
@@ -44,6 +45,7 @@ $GLOBALS['mc_hooks'] = [];
 if (!function_exists('add_action')) { function add_action($h, $cb = null, $p = 10, $n = 1) { $GLOBALS['mc_hooks'][] = $h; } }
 if (!function_exists('add_filter')) { function add_filter($h, $cb = null, $p = 10, $n = 1) { $GLOBALS['mc_hooks'][] = $h; } }
 if (!function_exists('is_wp_error')) { function is_wp_error($t) { return false; } }
+if (!function_exists('apply_filters')) { function apply_filters($h, $v) { return $v; } }
 if (!function_exists('get_option'))    { function get_option($n, $d = false) { return $GLOBALS['mc_options'][$n] ?? $d; } }
 if (!function_exists('update_option')) { function update_option($n, $v, $a = null) { return true; } }
 // The REAL inverse of esc_html. `row_title` is stored already escaped (the
@@ -94,6 +96,7 @@ if (!function_exists('acf_get_field')) {
             'field_mc_r' => ['key' => 'field_mc_r', 'label' => 'Roster',       'name' => 'roster', 'type' => 'repeater'],
             'field_mc_rl' => ['key' => 'field_mc_rl', 'label' => 'Line',       'name' => 'line', 'parent' => 'field_mc_r'],
             'field_mc_rp' => ['key' => 'field_mc_rp', 'label' => 'Position',   'name' => 'pos',  'parent' => 'field_mc_r'],
+            'field_mc_d' => ['key' => 'field_mc_d', 'label' => 'Event date',   'name' => 'event_date', 'type' => 'date_picker'],
         ];
         return $fields[$key] ?? false;
     }
@@ -160,10 +163,11 @@ $pairs = fn(array $found) => array_map(fn($f) => [$f['a']['index'], $f['b']['ind
 // row with every target-naming field filled, must name exactly one scheme.
 
 $desc = fn(string $type) => Registry::get($type);
-$full = ['taxonomy' => 'mc_topic', 'target_term_id' => 21, 'post_type' => 'mc_item', 'post_types' => ['mc_item'], 'target_field' => 'field_mc_x', 'source_field' => 'field_mc_x'];
+$full = ['taxonomy' => 'mc_topic', 'target_term_id' => 21, 'post_type' => 'mc_item', 'post_types' => ['mc_item'], 'target_field' => 'field_mc_x', 'source_field' => 'field_mc_x',
+    'actions' => [['slot' => 'during', 'term' => [21]]]];
 
 foreach (Registry::all() as $type => $descriptor) {
-    $key = $descriptor->target_key(['type' => $type] + $full);
+    $key = $descriptor->target_keys(['type' => $type] + $full)[0] ?? null;
     $check("$type resolves to a target scheme",
         is_string($key) && in_array(explode('|', $key)[0], ['taxonomy', 'term', 'fields', 'field'], true));
 }
@@ -178,8 +182,10 @@ $check('the related-post type keys on its taxonomy, whichever the relationship',
 
 // The gap the #65 comment names: neither term-pairing type HAS a taxonomy
 // subfield, so keying on `taxonomy` would resolve nothing for either.
-$check('a date-window rule keys on its target TERM, not a taxonomy',
-    $desc('terms_from_date_window')->target_key(['target_term_id' => 21]) === 'term|21');
+$check('a date-window rule keys on each action TERM once, not a taxonomy',
+    $desc('terms_from_date_window')->target_keys(['actions' => [
+        ['slot' => 'before', 'term' => [21]], ['slot' => 'during', 'term' => [22]], ['slot' => 'after', 'term' => [21]],
+    ]]) === ['term|21', 'term|22']);
 $check('a related-term rule keys on its target term',
     $desc('terms_from_trigger_term')->target_key(['target_term_id' => 22]) === 'term|22');
 $check('the FormTokenField [N] shape, projected, resolves to the same key',
@@ -191,8 +197,8 @@ $check('a format rule keys on the fields it writes',
 
 $check('a row with no taxonomy picked resolves nothing',
     $desc('terms_from_term_hierarchy')->target_key([]) === null);
-$check('a row with no target term picked resolves nothing',
-    $desc('terms_from_date_window')->target_key(['target_term_id' => 0]) === null);
+$check('a row with no action term picked resolves nothing',
+    $desc('terms_from_date_window')->target_keys(['actions' => [['slot' => 'during', 'term' => []]]]) === []);
 $check('untyped rows take no part in the scan',
     $scan($KIND_TERM, [
         ['type' => '', 'taxonomy' => 'mc_topic'],
@@ -437,15 +443,15 @@ $check('a disabled count rule does not warn',
 
 // --- 6. #69 — two date windows on one term cancel. --------------------------
 //
-// The mc-rules fixture's ready-made case: time_based[1] (expired) and [2]
+// The mc-rules fixture's ready-made case: time_based[1] (past) and [2]
 // (future) both target topic-archived, both scoped to mc_item.
 
 $s69 = [
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'start_date' => '2020-01-01', 'end_date' => '2020-12-31', 'target_term_id' => 21,
+     'start_date' => '2020-01-01', 'end_date' => '2020-12-31', 'actions' => [['slot' => 'during', 'term' => [21]]],
      'row_title' => 'Archive window (expired)'],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'start_date' => '2099-01-01', 'end_date' => '2099-12-31', 'target_term_id' => 21,
+     'start_date' => '2099-01-01', 'end_date' => '2099-12-31', 'actions' => [['slot' => 'during', 'term' => [21]]],
      'row_title' => 'Archive window (future)'],
 ];
 $found69 = $scan($KIND_TERM, $s69);
@@ -466,7 +472,7 @@ $check('#69: changing only the date window does NOT clear it',
 
 // Changing the target term does.
 $s69_retarget = $s69;
-$s69_retarget[1]['target_term_id'] = 22;
+$s69_retarget[1]['actions'][0]['term'] = [22];
 $check('#69: changing one rule\'s target term clears it',
     $scan($KIND_TERM, $s69_retarget) === []);
 
@@ -475,6 +481,36 @@ $check('#69: changing one rule\'s target term clears it',
 // on every pair of date rules in a taxonomy gets ignored).
 $check('#69: two date rules on different terms in one taxonomy are independent',
     $scan($KIND_TERM, $s69_retarget) === []);
+
+// --- 6b. Field boundaries: disjoint keys keep two date windows apart. -------
+
+$window = fn(array $boundaries) => $boundaries + ['type' => 'terms_from_date_window', 'enabled' => true,
+    'post_types' => ['mc_item'], 'actions' => [['slot' => 'during', 'term' => [21]]]];
+$meta = fn(string $start, string $end = '') => $window(['start_source' => 'meta', 'start_meta' => $start,
+    'end_source' => $end === '' ? 'none' : 'meta', 'end_meta' => $end]);
+$typed = $window(['start_date' => '2020-01-01', 'end_date' => '2020-12-31']);
+$both  = fn(array $a, array $b) => $codes($scan($KIND_TERM, [$a, $b]));
+
+$check('disjoint boundary keys do not collide',
+    $both($meta('event_start', 'event_end'), $meta('sale_start', 'sale_end')) === []);
+$check('intersecting boundary keys collide, whichever side names the shared key',
+    $both($meta('event_start', 'event_end'), $meta('sale_start', 'event_start')) === ['shared_term_cancels']);
+$check('two typed rows sharing a term collide',
+    $both($typed, $typed) === ['shared_term_cancels']);
+$check('a typed row and a field row collide',
+    $both($typed, $meta('sale_start')) === ['shared_term_cancels']);
+$check('a row mixing a typed and a field boundary still collides',
+    $both($window(['start_source' => 'meta', 'start_meta' => 'event_start', 'end_date' => '2020-12-31']), $meta('sale_start')) === ['shared_term_cancels']);
+$check('an ACF boundary is compared by the meta key ACF stores it under',
+    $both($window(['start_source' => 'acf', 'start_acf_field' => 'mc_item:old_name:field_mc_d', 'end_source' => 'none']), $meta('event_date')) === ['shared_term_cancels']
+    && $both($window(['start_source' => 'acf', 'start_acf_field' => 'mc_item:event_date:field_mc_d', 'end_source' => 'none']), $meta('sale_start')) === []);
+$check('a source preset is compared by the keys it supplies',
+    $both($window(['source_preset' => 'pie_calendar']), $meta('sale_start')) === []
+    && $both($window(['source_preset' => 'pie_calendar']), $meta('_piecal_end_date')) === ['shared_term_cancels']);
+$check('a field boundary naming no key yet proves nothing, so the pair still collides',
+    $both($meta(''), $meta('sale_start')) === ['shared_term_cancels']);
+$check('a field row and a trigger rule over one term still collide',
+    $both($meta('sale_start'), ['type' => 'terms_from_trigger_term', 'post_types' => ['mc_item'], 'target_term_id' => 21]) === ['shared_target']);
 
 // --- 7. terms_from_trigger_term: only a bidirectional rule can cancel. ----------------
 
@@ -515,7 +551,7 @@ $s_nested = [
     ['type' => 'restrict_terms_by_level', 'enabled' => true, 'taxonomy' => 'mc_topic',
      'post_types' => ['mc_item'], 'restriction_mode' => 'deepest_only', 'row_title' => 'Deepest level'],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'Archive window'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'Archive window'],
 ];
 $check('a taxonomy-wide rule is not paired with a term rule inside it (deferred)',
     $scan($KIND_TERM, $s_nested) === []);
@@ -541,11 +577,11 @@ $check('a half-authored row is unfinished, not colliding',
 // took no part in the scan.
 $s_three = [
     ['type' => 'terms_from_date_window', 'enabled' => false, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'off'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'off'],
     $s69[0],
     $s69[1],
     ['type' => 'terms_from_date_window', 'enabled' => true, 'post_types' => ['mc_item'],
-     'target_term_id' => 21, 'row_title' => 'third'],
+     'actions' => [['slot' => 'during', 'term' => [21]]], 'row_title' => 'third'],
 ];
 $check('every contending pair is reported once',
     $pairs($scan($KIND_TERM, $s_three)) === [[1, 2], [1, 3], [2, 3]]);

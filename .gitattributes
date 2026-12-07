@@ -25,5 +25,8 @@
 /composer.json      export-ignore
 /composer.lock      export-ignore
 
+# Vendored byte for byte (H18 diffs it), so no line-ending conversion.
+/tests/fixtures/phases.json -text
+
 # Shell guards must stay LF — CRLF breaks bash on a Windows checkout.
 *.sh text eol=lf

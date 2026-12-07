@@ -69,11 +69,10 @@ if (!defined('ABSPATH')) {
  * (entity, kind), a rule writing a different entity still starts that entity's
  * own pass and a genuine cycle terminates on the first entity's held lock.
  *
- * NOT EVERY PROVOCATION IS A HOOK. Bulk apply and time-based's daily sweep
- * reach the queue as ordinary callers — the sweep selects the posts an expired
- * rule still holds, marks each dirty and drains (#61). A provocation's job is
- * to name entities; what happens to them is the pass's, which is what makes
- * "the same pass however provoked" true of cron as well as of a save.
+ * NOT EVERY PROVOCATION IS A HOOK. Bulk apply reaches the queue as an
+ * ordinary caller (#61). A provocation's job is to name entities; what happens
+ * to them is the pass's, which is what makes "the same pass however provoked"
+ * true of a bulk run, or a cron sweep, as well as of a save.
  *
  * A CROSS-ENTITY RULE DECLARES, IT DOES NOT REACH. `apply_to_post()` writes the
  * entity it was handed; a rule whose effect lands on OTHER entities returns them
@@ -214,8 +213,8 @@ class TermDispatcher {
     /**
      * The registered dispatcher, for callers that hold no reference to it.
      *
-     * The existing-posts applier and the time-based cron sweep both run long
-     * after boot and need to ask for a pass rather than run rules themselves.
+     * The existing-posts applier runs long after
+     * boot and needs to ask for a pass rather than run rules themselves.
      * Set at register() rather than construction, so "the live dispatcher"
      * means one that actually owns the triggers.
      *

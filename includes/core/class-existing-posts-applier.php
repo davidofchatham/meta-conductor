@@ -372,7 +372,8 @@ final class ExistingPostsApplier {
     }
 
     /**
-     * Post IDs in the reach of these rows, ascending from the cursor.
+     * Post IDs in the reach of these rows, ascending from the cursor. Public
+     * for the temporal sweep, whose gate set starts here.
      *
      * Post types are `RuleChoice::reach_post_types()`. Deliberately
      * conservative (CONTEXT.md → Reach): a post the rule's own gate then skips
@@ -384,7 +385,7 @@ final class ExistingPostsApplier {
      * @param int      $limit    At most this many, 0 for all.
      * @return int[]
      */
-    private static function reach(array $rows, array $statuses, int $after, int $limit): array {
+    public static function reach(array $rows, array $statuses, int $after, int $limit): array {
         $types = RuleChoice::reach_post_types($rows) ?? array_values(get_post_types(['public' => true]));
 
         // [] reaches nothing (and `IN ()` is not SQL).

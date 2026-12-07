@@ -400,6 +400,14 @@ $check('parse_date: blank is null, not now', TokenEngine::parse_date('') === nul
 $check('parse_date returns site time',
     TokenEngine::parse_date('20260403')?->getTimezone()->getName() === 'America/New_York');
 
+// Combined date-time shape (FW-3 02), as Pie Calendar stores it.
+$wall = static fn(string $v) => TokenEngine::parse_date($v)?->format('Y-m-d H:i:s e');
+$check('Y-m-d\TH:i reads as site wall clock', $wall('2026-04-03T23:45') === '2026-04-03 23:45:00 America/New_York');
+$check('Y-m-d\TH:i:s reads as site wall clock', $wall('2026-04-03T23:45:30') === '2026-04-03 23:45:30 America/New_York');
+foreach (['2026-02-30T10:00', '2026-02-29T10:00:00', '2026-13-01T10:00', '2026-04-03T24:00', '2026-04-03T10:60', '2026-04-03T10:00:60', ' 2026-02-30T10:00 '] as $impossible) {
+    $check("impossible $impossible fails, no rollover", TokenEngine::parse_date($impossible) === null);
+}
+
 // --- {mod_*} and {parent:slug} (FW-51 01). ----------------------------------
 // Deliberate additions beside the captured golden: the golden source has no
 // modified date or parent, and a regenerated capture would drop hand-added rows.

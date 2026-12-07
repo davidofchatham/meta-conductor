@@ -196,5 +196,83 @@ foreach ($lr_in as $i => $in) {
         && (bool) ($lr_out[$i]['include_ancestors'] ?? null) === $in['include_ancestors']);
 }
 
+// The nested `actions` repeater (FW-3 03): Wireframe sanitizes each nested row
+// against its own subfields, so a seeded date-window row must come back with
+// every action it stored, in order.
+$window_rows = 0;
+foreach ($rows as $i => $row) {
+    if (($row['type'] ?? '') !== 'terms_from_date_window') {
+        continue;
+    }
+    $window_rows++;
+    $before = $row['actions'] ?? [];
+    $after  = $sanitized[$i]['actions'] ?? [];
+    $note("date window row $i keeps its actions through sanitize", $before !== []
+        // Sanitize fills the unpicked multi-select.
+        && array_map(static fn($a) => $a + ['supersedes' => []], $before) == $after);
+}
+$note('the 3 seeded date window rows were checked', $window_rows === 3);
+
+// Every slot, with and without a term, plus both times, through the same path.
+$probe = ['type' => 'terms_from_date_window', 'enabled' => true,
+          'start_date' => '2026-12-10', 'start_time' => '09:00', 'end_date' => '2026-12-15', 'end_time' => '',
+          'actions' => [
+              ['slot' => 'before', 'term' => []],
+              ['slot' => 'during', 'term' => []],
+              ['slot' => 'after', 'term' => []],
+          ]];
+$any_term = (int) current(get_terms(['taxonomy' => 'mc_topic', 'hide_empty' => false, 'fields' => 'ids', 'number' => 1]));
+$probe['actions'][0]['term'] = [(string) $any_term];
+$out = RepeaterField::sanitize([$probe], $field['args'])[0] ?? [];
+foreach (['start_date', 'start_time', 'end_date', 'end_time'] as $key) {
+    $note("probe window '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') === $probe[$key]);
+}
+$note('probe window keeps all three slots in order',
+    array_column($out['actions'] ?? [], 'slot') === ['before', 'during', 'after']);
+$note('probe window keeps the picked term', ($out['actions'][0]['term'] ?? null) == [(string) $any_term]);
+
+// A lone start under derive (FW-3 04): the hidden end date drops, the sources,
+// policy and fallback duration survive.
+$lone = ['start_source' => 'typed', 'end_source' => 'none', 'missing_boundary' => 'derive',
+         'fallback_amount' => 3, 'fallback_unit' => 'hours'] + $probe;
+$out = RepeaterField::sanitize([$lone], $field['args'])[0] ?? [];
+foreach (['start_source', 'start_date', 'start_time', 'end_source', 'missing_boundary', 'fallback_amount', 'fallback_unit'] as $key) {
+    $note("lone probe '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') == $lone[$key]);
+}
+$note('lone probe drops the hidden end date', !isset($out['end_date']) && !isset($out['end_time']));
+
+// Field boundaries (FW-3 05): the ACF reference round-trips whole, and the
+// hidden typed inputs drop.
+$fields = ['start_source' => 'acf', 'start_acf_field' => 'mc_item:mc_event_date:field_mc_event_date',
+           'end_source' => 'meta', 'end_meta' => '_mc_end'] + $probe;
+$out = RepeaterField::sanitize([$fields], $field['args'])[0] ?? [];
+foreach (['start_source', 'start_acf_field', 'end_source', 'end_meta'] as $key) {
+    $note("field probe '$key' survives sanitize", ($out[$key] ?? '(DROPPED)') === $fields[$key]);
+}
+$note('field probe drops the hidden typed inputs',
+    !isset($out['start_date']) && !isset($out['start_time']) && !isset($out['end_date']) && !isset($out['end_time']));
+
+// Presets (FW-3 07): without one the all-day key survives; with one the preset
+// survives and every boundary setting and the all-day key drop.
+$own = ['allday_field' => '_mc_all_day', 'source_preset' => ''] + $fields;
+$out = RepeaterField::sanitize([$own], $field['args'])[0] ?? [];
+$note("no-preset probe 'allday_field' survives sanitize", ($out['allday_field'] ?? '(DROPPED)') === '_mc_all_day');
+$preset = ['source_preset' => 'pie_calendar'] + $own;
+$out = RepeaterField::sanitize([$preset], $field['args'])[0] ?? [];
+$note("preset probe 'source_preset' survives sanitize", ($out['source_preset'] ?? '(DROPPED)') === 'pie_calendar');
+$note('preset probe drops the row\'s own boundaries and all-day key',
+    array_intersect_key($out, array_flip(['start_source', 'start_acf_field', 'end_source', 'end_meta', 'allday_field'])) === []);
+
+// Offsets and supersedes (FW-3 06): the offset pair survives on an offset slot,
+// drops on a whole phase, and supersedes keeps its main-terms entry and terms.
+$offset = ['offset_amount' => 2, 'offset_unit' => 'hours', 'supersedes' => ['main', (string) $any_term], 'term' => [(string) $any_term]];
+$probe['actions'] = [['slot' => 'about_to_start'] + $offset, ['slot' => 'before'] + $offset];
+$out = RepeaterField::sanitize([$probe], $field['args'])[0]['actions'] ?? [];
+foreach (['slot', 'offset_amount', 'offset_unit', 'supersedes', 'term'] as $key) {
+    $note("offset probe '$key' survives sanitize", ($out[0][$key] ?? '(DROPPED)') == $probe['actions'][0][$key]);
+}
+$note('a whole-phase action drops the offset and keeps supersedes',
+    !isset($out[1]['offset_amount']) && !isset($out[1]['offset_unit']) && ($out[1]['supersedes'] ?? null) == $offset['supersedes']);
+
 echo $fail ? "\nSWEEP-58 FAIL: " . count($fail) . " failed\n" : "\nSWEEP-58 OK\n";
 exit($fail ? 1 : 0);

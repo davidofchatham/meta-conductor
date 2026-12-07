@@ -416,16 +416,13 @@ final class FieldFromRelatedPostRules extends RuleType {
             return null;
         }
 
-        // A title carries author text (an ACF field label) and `html` content interpolates `{word}`.
-        $list = implode(', ', array_map(static fn(string $n): string => str_replace(['{', '}'], ['&#123;', '&#125;'], esc_html($n)), $names));
-
         return [
             'id'      => 'field_from_related_post_loop',
             'type'    => 'html',
             'columns' => 12,
             'args'    => [
                 'variant' => 'warning',
-                'content' => '<p>' . esc_html__('A bidirectional ACF field links posts of one post type, so two posts may source each other. The copy still ends, but the value one ends up with depends on which post is saved last. Rules:', 'meta-conductor') . ' ' . $list . '</p>',
+                'content' => '<p>' . esc_html__('A bidirectional ACF field links posts of one post type, so two posts may source each other. The copy still ends, but the value one ends up with depends on which post is saved last. Rules:', 'meta-conductor') . ' ' . ConfigHelpers::notice_list($names) . '</p>',
             ],
         ];
     }

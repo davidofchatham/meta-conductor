@@ -29,6 +29,7 @@ if (!function_exists('esc_html'))   { function esc_html($t) { return $t; } }
 if (!function_exists('esc_html__')) { function esc_html__($t, $d = 'default') { return $t; } }
 if (!function_exists('add_action')) { function add_action() {} }
 if (!function_exists('add_filter')) { function add_filter() {} }
+if (!function_exists('apply_filters')) { function apply_filters($hook, $value) { return $value; } }
 if (!function_exists('is_wp_error')){ function is_wp_error($t) { return false; } }
 
 $GLOBALS['__pt'] = [
@@ -72,9 +73,12 @@ $title = function (array $rule) use ($KIND) {
     return preg_replace('/^#\d+ /', '', $out[$KIND][0]['row_title']);
 };
 
+// One action naming term 9; the term select stores [N].
+$during = [['slot' => 'during', 'term' => ['9']]];
+
 // Case 1: all types, no filter.
 $t = $title([
-    'enabled' => true, 'post_types' => [], 'target_term_id' => ['9'],
+    'enabled' => true, 'post_types' => [], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
     'filter_taxonomies' => [], 'filter_terms' => [],
 ]);
@@ -85,14 +89,14 @@ $check('no filter clause',         !str_contains($t, 'with'));
 
 // Case 2: post-type scope.
 $t = $title([
-    'enabled' => true, 'post_types' => ['page' => true], 'target_term_id' => ['9'],
+    'enabled' => true, 'post_types' => ['page' => true], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
 ]);
 $check('scoped to Pages', str_contains($t, 'to Pages'));
 
 // Case 3: filter by specific terms (wins over taxonomy).
 $t = $title([
-    'enabled' => true, 'post_types' => [], 'target_term_id' => ['9'],
+    'enabled' => true, 'post_types' => [], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
     'filter_taxonomies' => ['breaker' => true], 'filter_terms' => ['5'],
 ]);
@@ -101,7 +105,7 @@ $check('terms win over taxonomy', !str_contains($t, 'any'));
 
 // Case 3b: several terms share a taxonomy label once; groups join with "; ".
 $t = $title([
-    'enabled' => true, 'post_types' => [], 'target_term_id' => ['9'],
+    'enabled' => true, 'post_types' => [], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
     'filter_terms' => ['5', '9', '6'],
 ]);
@@ -110,7 +114,7 @@ $check('taxonomy label not repeated', substr_count($t, 'Breakers') === 1);
 
 // Case 4: filter by taxonomy only.
 $t = $title([
-    'enabled' => true, 'post_types' => [], 'target_term_id' => ['9'],
+    'enabled' => true, 'post_types' => [], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
     'filter_taxonomies' => ['breaker' => true], 'filter_terms' => [],
 ]);
@@ -118,16 +122,46 @@ $check('taxonomy filter clause', str_contains($t, 'with any Breakers term'));
 
 // Case 5: disabled prefix.
 $t = $title([
-    'enabled' => false, 'post_types' => [], 'target_term_id' => ['9'],
+    'enabled' => false, 'post_types' => [], 'actions' => $during,
     'start_date' => '2026-05-26', 'end_date' => '2026-05-27',
 ]);
 $check('disabled prefix first', str_starts_with($t, '[Disabled] '));
+
+// Case 7: times follow their dates; action terms are named once, in order.
+$t = $title([
+    'enabled' => true, 'post_types' => [],
+    'start_date' => '2026-05-26', 'start_time' => '09:00', 'end_date' => '2026-05-27', 'end_time' => '17:00',
+    'actions' => [
+        ['slot' => 'before', 'term' => ['5']],
+        ['slot' => 'during', 'term' => ['9']],
+        ['slot' => 'after', 'term' => ['5']],
+        ['slot' => 'after', 'term' => []],
+    ],
+]);
+$check('times follow their dates', str_starts_with($t, "2026-05-26 09:00\xE2\x80\x932026-05-27 17:00: "));
+$check('action terms named once, in order', str_contains($t, 'Apply Breakers: Term A, Shakers: Grandchild ii to posts'));
+
+// Case 9: a boundary whose source is none leaves its side of the dash empty.
+$t = $title(['actions' => $during, 'start_date' => '2026-05-26', 'end_source' => 'none', 'end_date' => '2026-05-27']);
+$check('source none drops that boundary', str_starts_with($t, "2026-05-26\xE2\x80\x93: "));
+
+// Case 10: a field boundary reads as its field or meta key name.
+$t = $title(['actions' => $during, 'start_source' => 'acf', 'start_acf_field' => 'event:event_start:field_aaa', 'end_source' => 'meta', 'end_meta' => '_event_end']);
+$check('field boundaries are named', str_starts_with($t, "event_start\xE2\x80\x93_event_end: "));
+
+// Case 11: a source preset is named instead of its keys; an unknown one by its id.
+$t = $title(['actions' => $during, 'source_preset' => 'pie_calendar', 'start_date' => '2026-05-26']);
+$check('a preset is named by its label', str_starts_with($t, 'Pie Calendar: Apply '));
+$check('an unknown preset is named by its id', str_starts_with($title(['actions' => $during, 'source_preset' => 'gone_cal']), 'gone_cal: Apply '));
+
+// Case 8: no usable action.
+$check('no action term reads (no term)', str_contains($title(['actions' => []]), 'Apply (no term) to posts'));
 
 // Case 6: payload with no rule list untouched.
 $u = WireframeBootstrap::snapshot_term_rule_labels(['other' => 1]);
 $check('non-rule payload untouched', $u === ['other' => 1]);
 
-$total = 13;
+$total = 20;
 if ($fail) {
     fwrite(STDERR, "\nTIME-BASED-LABELS FAIL — " . count($fail) . "/$total failed:\n");
     foreach ($fail as $f) { fwrite(STDERR, "  \xE2\x9C\x97 $f\n"); }

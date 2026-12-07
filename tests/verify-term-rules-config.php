@@ -44,6 +44,14 @@ if (!function_exists('esc_attr__')) { function esc_attr__($t, $d = 'default') { 
 if (!function_exists('esc_url'))    { function esc_url($u) { return $u; } }
 if (!function_exists('add_action')) { function add_action() {} }
 if (!function_exists('add_filter')) { function add_filter() {} }
+// A calendar plugin registering its own temporal source preset (FW-3 07).
+if (!function_exists('apply_filters')) {
+    function apply_filters($hook, $value) {
+        return $hook === 'meta_conductor_temporal_source_presets'
+            ? $value + ['test_cal' => ['label' => 'Test Cal', 'start_key' => '_tc_start', 'end_key' => '_tc_end', 'value_type' => 'date']]
+            : $value;
+    }
+}
 if (!function_exists('_n'))         { function _n($s, $p, $n, $d = 'default') { return $n === 1 ? $s : $p; } }
 // The collision section (#65) reads its findings from an option of its own.
 // Absent here, which is the "never saved" state — the section renders the
@@ -183,10 +191,16 @@ $check('type select warns that changing it clears the old type\'s settings',
 $by_id = [];
 foreach ($subfields as $s) { $by_id[$s['id']] = $s; }
 
-foreach (['type', 'enabled', 'limits_heading', 'post_status', 'row_title'] as $shared) {
+foreach (['type', 'enabled', 'post_status', 'row_title'] as $shared) {
     $check("shared subfield '$shared' exists",      isset($by_id[$shared]));
     $check("shared subfield '$shared' is ungated",  !isset($by_id[$shared]['conditions']));
 }
+
+// The "Limits" heading: an untyped row, and every type but the date window,
+// which heads its own scope fields "Source" (FW-3).
+$check('limits_heading shows untyped and on every type but the date window',
+    ($by_id['limits_heading']['conditions']['value'] ?? [])
+        === array_merge([''], array_values(array_diff($TYPES, ['terms_from_date_window']))));
 
 // #23's config half: the publication-status gate now reaches every type here.
 $check('post_status is the shared builder\'s field',
@@ -220,8 +234,8 @@ $check('taxonomy is a required multi-select over the taxonomies, with no placeho
 // --- Gated subfields name only real types, via `in`. ------------------------
 
 // A gate is either the flat `type in [...]` clause, or (FW-61 04) clauses joined
-// by `all` / `any` where every leaf is either that `type in` clause or an
-// `equals` on `relationship`. Anything else is a hand-written condition the
+// by `all` / `any` where every leaf is either that `type in` clause or one of
+// the value clauses listed below. Anything else is a hand-written condition the
 // descriptors do not know about.
 $leaves = function ($c) use (&$leaves): array {
     if (!is_array($c)) { return [null]; }
@@ -233,6 +247,7 @@ $leaves = function ($c) use (&$leaves): array {
     return [$c];
 };
 
+// `limits_heading`'s gate names '' (an untyped row), so it is asserted on its own above.
 $ungated = ['type', 'enabled', 'limits_heading', 'post_status', 'row_title'];
 $gated_ok = true;
 $gate_covers = [];
@@ -249,6 +264,14 @@ foreach ($subfields as $s) {
             }
             $has_type_clause = true;
             $gate_covers     = array_merge($gate_covers, $c['value']);
+        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_in'
+            // The temporal rule's date and time show unless their source is none or a field (FW-3).
+            && in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && ($c['value'] ?? null) === ['none', 'acf', 'meta']) {
+            continue;
+        } elseif (is_array($c) && ($c['operator'] ?? '') === 'not_in'
+            // Its own boundary settings show only while no source preset is chosen (FW-3 07).
+            && ($c['field'] ?? '') === 'source_preset' && ($c['value'] ?? null) === ['pie_calendar', 'test_cal']) {
+            continue;
         } elseif (!is_array($c)
             || ($c['operator'] ?? '') !== 'equals'
             || !(
@@ -258,6 +281,10 @@ foreach ($subfields as $s) {
                 || (in_array($c['field'] ?? '', ['source_field', 'copy_target'], true) && ($c['value'] ?? null) === '@meta')
                 // The trigger rule's two pickers show for their own Trigger choice (FW-22).
                 || (($c['field'] ?? '') === 'trigger_type' && in_array($c['value'] ?? null, ['term', 'taxonomy'], true))
+                // Its field boundaries each show for their own source.
+                || (in_array($c['field'] ?? '', ['start_source', 'end_source'], true) && in_array($c['value'] ?? null, ['acf', 'meta'], true))
+                // The temporal rule's fallback duration shows only under derive.
+                || (($c['field'] ?? '') === 'missing_boundary' && ($c['value'] ?? null) === 'derive')
             )) {
             $gated_ok = false;
             break 2;
@@ -268,7 +295,7 @@ foreach ($subfields as $s) {
         break;
     }
 }
-$check('every type-specific subfield gates on `type` with `in` + real types, plus at most a `relationship` equals', $gated_ok);
+$check('every type-specific subfield gates on `type` with `in` + real types, plus at most a known value clause', $gated_ok);
 $check('every offered type owns at least one gated subfield',
     empty(array_diff($TYPES, array_unique($gate_covers))));
 $check('the descriptors\' `when` never reaches Wireframe',
@@ -417,8 +444,56 @@ $in_order = function (array $chain) use ($pos): bool {
 $check('the row reads identity, subject, source, effect, claim, then limits',
     $in_order(['type', 'enabled', 'taxonomy', 'relationship', 'source_field', 'target_term_id',
         'conflict_handling', 'limits_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms', 'row_title']));
-$check('the date window\'s own filters are limits, below the shared ones',
-    $in_order(['start_date', 'end_date', 'target_term_id', 'limits_heading', 'post_status', 'filter_taxonomies']));
+$check('the date window reads Source, When, Effect',
+    $in_order(['source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
+        'when_heading', 'source_preset', 'start_source', 'start_date', 'start_time', 'start_acf_field', 'start_meta',
+        'end_source', 'end_date', 'end_time', 'end_acf_field', 'end_meta', 'allday_field',
+        'missing_boundary', 'fallback_amount', 'fallback_unit', 'effect_heading', 'actions', 'row_title']));
+
+// --- Source presets (FW-3 07). ----------------------------------------------
+// The select stores the preset id; a preset another plugin registers through
+// the filter is offered beside the in-box one and resolves to its keys.
+$check('the source preset select offers none, Pie Calendar and a filter-registered preset',
+    array_keys($by_id['source_preset']['args']['options'] ?? []) === ['', 'pie_calendar', 'test_cal']
+    && ($by_id['source_preset']['default'] ?? null) === '');
+$GLOBALS['mc_test_options'][\BWS\MetaConductor\Storage\OptionRuleStorage::OPTION_NAME] = ['term_rules' => [['source_preset' => 'gone_cal']]];
+$kept = array_column((new \BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules())->subfields(), null, 'id');
+unset($GLOBALS['mc_test_options'][\BWS\MetaConductor\Storage\OptionRuleStorage::OPTION_NAME]);
+$check('a stored preset whose plugin is gone stays an option and hides the boundary settings',
+    isset($kept['source_preset']['args']['options']['gone_cal'])
+    && in_array('gone_cal', $kept['start_source']['when']['source_preset']['not'] ?? [], true));
+$registered = \BWS\MetaConductor\Handlers\TermsFromDateWindowHandler::canonical(['source_preset' => 'test_cal']);
+$check('a filter-registered preset resolves to its keys and declared type',
+    [$registered['start']['field'], $registered['end']['field'], $registered['start']['type'], $registered['allday_key'], $registered['event_key']]
+        === ['_tc_start', '_tc_end', 'date', '', '']);
+
+// --- The nested `actions` repeater (FW-3). ----------------------------------
+// Wireframe sanitizes a nested row against ITS subfields, so a missing or
+// wrongly gated one here is the same silent drop one level down.
+$actions = $by_id['actions'] ?? [];
+$nested  = $actions['args']['subfields'] ?? [];
+$check('actions is a sortable nested repeater',
+    ($actions['type'] ?? '') === 'repeater' && !empty($actions['args']['sortable']));
+$nested_by_id = array_column($nested, null, 'id');
+$check('an action row is slot, term, offset and supersedes',
+    array_column($nested, 'id') === ['slot', 'term', 'offset_amount', 'offset_unit', 'supersedes']);
+$check('only the offset pair is gated: every slot reads the rest',
+    array_keys(array_filter($nested_by_id, fn($s) => isset($s['conditions']))) === ['offset_amount', 'offset_unit']);
+$slots = ['before', 'during', 'after', 'about_to_start', 'just_started', 'about_to_end', 'just_ended'];
+$check('the slot select offers the three phases and the four offset slots',
+    array_keys($nested_by_id['slot']['args']['options'] ?? []) === $slots);
+foreach ($slots as $slot) {
+    $offset = !in_array($slot, ['before', 'during', 'after'], true);
+    foreach (['offset_amount', 'offset_unit'] as $id) {
+        $check("$id " . ($offset ? 'shows' : 'is hidden') . " on a $slot action",
+            Conditions::evaluate($nested_by_id[$id]['conditions'] ?? [], ['slot' => $slot]) === $offset);
+    }
+}
+$check('the action term stores at most one, as [N]',
+    !empty($nested_by_id['term']['args']['multiple']) && ($nested_by_id['term']['args']['max'] ?? 0) === 1);
+$check('supersedes is a multi-select offering the main-terms entry',
+    !empty($nested_by_id['supersedes']['args']['multiple'])
+    && isset($nested_by_id['supersedes']['args']['options']['main']));
 $check('each trigger picker is gated to the type and its own Trigger choice',
     $gate_of('trigger_term_id') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'term'])
     && $gate_of('trigger_taxonomy') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'taxonomy']));
@@ -427,8 +502,9 @@ $check('a trigger rule reads trigger, target term, then what happens when the tr
 $check('every field-copy note stays under its control with the limits moved',
     $pos('field_copy_status_note') > $pos('post_status') && $pos('field_copy_claim_note') > $pos('conflict_handling'));
 $check('a field copy carries no rule name of its own', !isset($by_id['name']));
-$check('the limits heading is a value-free html field',
-    ($by_id['limits_heading']['type'] ?? '') === 'html' && !isset($by_id['limits_heading']['conditions']));
+$check('every group heading is a value-free html field',
+    array_filter(['limits_heading', 'source_heading', 'when_heading', 'effect_heading'],
+        fn($id) => ($by_id[$id]['type'] ?? '') !== 'html') === []);
 $check('the descriptors\' placement markers never reach Wireframe',
     array_filter($subfields, fn($s) => isset($s['group'])) === []);
 
@@ -471,6 +547,12 @@ if (!function_exists('acf_get_field_groups')) {
 // The merged type is checked once per relationship (FW-61 04): the second gate
 // dimension is `relationship`, and flipping it is a save that drops whatever is
 // hidden, so each value gets its own exact set.
+$window_frame = [
+    'type', 'enabled', 'source_heading', 'post_types', 'post_status', 'filter_taxonomies', 'filter_terms',
+    'when_heading', 'source_preset', 'missing_boundary', 'effect_heading', 'actions', 'row_title',
+];
+// What a chosen preset supplies, so it hides them (FW-3 07).
+$window_own = array_merge($window_frame, ['start_source', 'end_source', 'allday_field']);
 $expected_visible = [
     'terms_from_related_post/parent' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_post_type_note',
@@ -498,11 +580,30 @@ $expected_visible = [
         'conflict_handling', 'field_copy_claim_note', 'field_copy_source_note', 'source_field', 'copy_target',
         'acf_field_name', 'holder_role', 'reverse_acf_field_name', 'row_title',
     ], function_exists('acf_get_field') ? [] : ['acf_required_note']),
-    'terms_from_date_window' => [
-        'type', 'enabled', 'limits_heading', 'post_types', 'post_status',
-        'filter_taxonomies', 'filter_terms', 'start_date', 'end_date',
-        'target_term_id', 'row_title',
-    ],
+    // No limits_heading: the type heads its own scope fields "Source".
+    // A row storing no source is typed, so it keeps its dates.
+    'terms_from_date_window' => array_merge($window_own, [
+        'start_date', 'start_time', 'end_date', 'end_time',
+    ]),
+    'terms_from_date_window/typed+collapse' => array_merge($window_own, [
+        'start_date', 'start_time', 'end_date', 'end_time',
+    ]),
+    'terms_from_date_window/no-end+derive' => array_merge($window_own, [
+        'start_date', 'start_time', 'fallback_amount', 'fallback_unit',
+    ]),
+    'terms_from_date_window/no-start+collapse' => array_merge($window_own, [
+        'end_date', 'end_time',
+    ]),
+    'terms_from_date_window/acf+meta' => array_merge($window_own, [
+        'start_acf_field', 'end_meta',
+    ]),
+    'terms_from_date_window/meta+acf' => array_merge($window_own, [
+        'start_meta', 'end_acf_field',
+    ]),
+    // A preset supplies both boundaries and the all-day key, whatever the row
+    // stored for them before; a registered preset hides the same set.
+    'terms_from_date_window/preset+acf' => $window_frame,
+    'terms_from_date_window/registered+derive' => array_merge($window_frame, ['fallback_amount', 'fallback_unit']),
     'terms_from_term_hierarchy' => [
         'type', 'enabled', 'limits_heading', 'taxonomy', 'hierarchical_taxonomy_note',
         'post_types', 'post_status',
@@ -546,6 +647,15 @@ foreach ($TYPES as $type) {
         $scenarios["$type/taxonomy"] = [$type, ['trigger_type' => 'taxonomy']];
     } else {
         $scenarios[$type] = [$type, []];
+    }
+    if ($type === 'terms_from_date_window') {
+        $scenarios["$type/typed+collapse"]    = [$type, ['start_source' => 'typed', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
+        $scenarios["$type/no-end+derive"]     = [$type, ['start_source' => 'typed', 'end_source' => 'none', 'missing_boundary' => 'derive']];
+        $scenarios["$type/no-start+collapse"] = [$type, ['start_source' => 'none', 'end_source' => 'typed', 'missing_boundary' => 'collapse']];
+        $scenarios["$type/acf+meta"]          = [$type, ['start_source' => 'acf', 'end_source' => 'meta']];
+        $scenarios["$type/meta+acf"]          = [$type, ['start_source' => 'meta', 'end_source' => 'acf']];
+        $scenarios["$type/preset+acf"]        = [$type, ['source_preset' => 'pie_calendar', 'start_source' => 'acf', 'end_source' => 'typed']];
+        $scenarios["$type/registered+derive"] = [$type, ['source_preset' => 'test_cal', 'missing_boundary' => 'derive']];
     }
 }
 

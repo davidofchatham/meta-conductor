@@ -1,11 +1,11 @@
 <?php
 /**
- * mc-rules — #61 behaviour sweep: time_based + related as pure appliers.
+ * mc-rules — #61 behavior sweep: time_based + related as pure appliers.
  *
  * #60 proved the dispatcher runs an ordered pass. This proves the two rule
  * types converted onto it still do their jobs from inside one, and that the
- * two entry points which are NOT the dispatcher's own hooks — the daily cron
- * sweep and a publish transition — reach the same pass as an editor save.
+ * entry points which are not an editor save — a provoked pass and a publish
+ * transition — reach the same pass.
  *
  * Five things the static harness (H13) cannot see:
  *
@@ -15,17 +15,16 @@
  *           the work is a runtime question.
  *   §61c/d  `related`'s removal now recomputes from LIVE STATE rather than
  *           from a set_object_terms delta. (c) is the case the delta model
- *           already handled; (d) is the deliberate behaviour change — a post
+ *           already handled; (d) is the deliberate behavior change — a post
  *           holding the target that never held a trigger now loses it.
  *   §61h    A rule whose trigger no longer EXISTS is inert, not unsatisfied —
  *           the floor the live-state reading needs, or one deleted term makes
  *           a bidirectional rule strip its target everywhere, forever.
- *   §61e/f  The cron sweep enqueues and drains a FULL ORDERED PASS: a term a
- *           time rule writes at 3am is consumed by a later rule in the list,
- *           in the same pass. (f) is the order control — move the consumer
- *           above the producer and the consumption stops. Without the pair,
- *           "the sweep ran something" would pass even if the sweep were still
- *           removing terms by hand.
+ *   §61e/f  A provoked pass is a FULL ORDERED PASS: a term a date-window rule
+ *           writes is consumed by a later rule in the list, in the same pass.
+ *           (f) is the order control — move the consumer above the producer and
+ *           the consumption stops. (Provoked by the daily cron sweep until
+ *           FW-3 took the type off it.)
  *   §61g    Publishing a post still provokes the time-based path, which used
  *           to be `publish_post` on the handler itself.
  *
@@ -33,13 +32,13 @@
  * deliberate collision pair on one target term (manifest §6, #69), which is the
  * wrong instrument for an ORDER question — two rules that cancel tell you
  * nothing about which ran first. So §61e/f author a three-row list: an expired
- * rule (the sweep's selection basis), an in-range rule (the producer) and a
+ * rule (it removes its own term), an in-range rule (the producer) and a
  * related rule keyed on what the producer writes (the consumer).
  *
  * Usage (one step per eval — handler dedup is per-request):
  *   wp eval-file .../sweep-61-appliers.php related     # §61a-d, §61h
- *   wp eval-file .../sweep-61-appliers.php cron        # §61e producer→consumer
- *   wp eval-file .../sweep-61-appliers.php cron-swap   # §61f order control
+ *   wp eval-file .../sweep-61-appliers.php ordered      # §61e producer→consumer
+ *   wp eval-file .../sweep-61-appliers.php ordered-swap # §61f order control
  *   wp eval-file .../sweep-61-appliers.php publish     # §61g
  *   wp eval-file .../sweep-61-appliers.php ghost-setup # §52 setup (own eval)
  *   wp eval-file .../sweep-61-appliers.php ghost       # §52
@@ -103,18 +102,17 @@ function mc61_slugs( $post_id, $taxonomy = 'mc_topic' ) {
  *                             rule — the control that should NOT consume.
  * @return array[]
  */
-function mc61_cron_rows( $consumer_first = false ) {
+function mc61_ordered_rows( $consumer_first = false ) {
 	$today = current_time( 'Y-m-d' );
 
-	// The sweep's selection basis: expired, so its target term is what the
-	// sweep queries for and what its pass then removes.
+	// Expired: its pass removes its own target term.
 	$expired = array(
 		'type'           => 'terms_from_date_window',
 		'enabled'        => true,
 		'post_types'     => array( 'mc_item' ),
 		'start_date'     => gmdate( 'Y-m-d', strtotime( $today . ' -30 days' ) ),
 		'end_date'       => gmdate( 'Y-m-d', strtotime( $today . ' -2 days' ) ),
-		'target_term_id' => mc_tid( 'topic-archived' ),
+		'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-archived' ) ) ) ),
 	);
 
 	// The PRODUCER: in range, so the pass applies Featured.
@@ -124,7 +122,7 @@ function mc61_cron_rows( $consumer_first = false ) {
 		'post_types'     => array( 'mc_item' ),
 		'start_date'     => gmdate( 'Y-m-d', strtotime( $today . ' -1 day' ) ),
 		'end_date'       => gmdate( 'Y-m-d', strtotime( $today . ' +7 days' ) ),
-		'target_term_id' => mc_tid( 'topic-featured' ),
+		'actions' => array( array( 'slot' => 'during', 'term' => array( mc_tid( 'topic-featured' ) ) ) ),
 	);
 
 	// The CONSUMER: keyed on the term the producer writes. It has no trigger of
@@ -228,33 +226,33 @@ switch ( $step ) {
 		mc_assert( '§61h  a rule whose trigger no longer exists removes nothing', mc61_slugs( $b ), array( 'featured' ) );
 		break;
 
-	case 'cron':
+	case 'ordered':
 		$a = mc_pid( 'item-solo-a' );
 
 		// Stage: solo-a holds only the expired rule's target, which is what
 		// makes the sweep select it.
 		mc61_stage( $a, array( 'topic-archived' ) );
-		mc61_author( mc61_cron_rows( false ) );
+		mc61_author( mc61_ordered_rows( false ) );
 
-		// Fire the event wp-cron fires. Nothing else touches the post.
-		do_action( 'bws_taxonomy_manager_cleanup' );
+		// One pass, nothing else touching the post.
+		mc61_dispatcher()->run_pass( $a );
 
 		$got = mc61_slugs( $a );
-		mc_assert( '§61e  cron pass: expired rule removed its own target', in_array( 'archived', $got, true ), false );
-		mc_assert( '§61e  cron pass: in-range rule wrote its term', in_array( 'featured', $got, true ), true );
-		mc_assert( '§61e  cron pass: a LATER rule consumed that write', $got, array( 'coastal', 'featured' ) );
+		mc_assert( '§61e  ordered pass: expired rule removed its own target', in_array( 'archived', $got, true ), false );
+		mc_assert( '§61e  ordered pass: in-range rule wrote its term', in_array( 'featured', $got, true ), true );
+		mc_assert( '§61e  ordered pass: a LATER rule consumed that write', $got, array( 'coastal', 'featured' ) );
 		break;
 
-	case 'cron-swap':
+	case 'ordered-swap':
 		$a = mc_pid( 'item-solo-a' );
 
 		// Same three rules, consumer moved ABOVE the producer. If the sweep
 		// were still applying rules by hand — or if the pass ran them in any
 		// order but the authored one — this would look identical to §61e.
 		mc61_stage( $a, array( 'topic-archived' ) );
-		mc61_author( mc61_cron_rows( true ) );
+		mc61_author( mc61_ordered_rows( true ) );
 
-		do_action( 'bws_taxonomy_manager_cleanup' );
+		mc61_dispatcher()->run_pass( $a );
 
 		mc_assert( '§61f  order control: consumer above producer consumes nothing', mc61_slugs( $a ), array( 'featured' ) );
 		break;
@@ -390,5 +388,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use related | cron | cron-swap | publish | ghost-setup | ghost | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use related | ordered | ordered-swap | publish | ghost-setup | ghost | restore." );
 }
