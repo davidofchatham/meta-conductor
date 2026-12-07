@@ -10,6 +10,7 @@ namespace BWS\MetaConductor\RuleTypes;
 use BWS\MetaConductor\Admin\Config\ConfigHelpers;
 use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
+use BWS\MetaConductor\Storage\StorageFactory;
 
 // Prevent direct access
 if (!defined('ABSPATH')) {
@@ -84,6 +85,34 @@ final class TermsFromDateWindowRules extends RuleType {
         );
 
         return $window . $sentence . self::filter_clause($row);
+    }
+
+    /**
+     * Page-level advisory, null when there is nothing to say: an enabled row
+     * with two actions that supersede each other's terms. Built from the stored
+     * rows, as `DuplicateNameNotice` is.
+     */
+    public static function supersedes_notice(): ?array {
+        $self  = new self();
+        $names = [];
+        foreach (StorageFactory::get_instance()->get_rules('terms_from_date_window', ['enabled' => true]) as $row) {
+            if (TermsFromDateWindowHandler::mutual_supersedes(TermsFromDateWindowHandler::canonical($row))) {
+                $names[] = $self->row_title($row);
+            }
+        }
+        if ($names === []) {
+            return null;
+        }
+
+        return [
+            'id'      => 'terms_from_date_window_supersedes',
+            'type'    => 'html',
+            'columns' => 12,
+            'args'    => [
+                'variant' => 'warning',
+                'content' => '<p>' . esc_html__('Two actions supersede each other\'s terms, so a post gets neither term while both are active. Rules:', 'meta-conductor') . ' ' . ConfigHelpers::notice_list($names) . '</p>',
+            ],
+        ];
     }
 
     /**
@@ -221,6 +250,17 @@ final class TermsFromDateWindowRules extends RuleType {
             'when'        => $typed($side),
         ];
         $derive = ['missing_boundary' => 'derive'];
+        $units  = array_combine(TermsFromDateWindowHandler::UNITS, [
+            __('Minutes', 'meta-conductor'),
+            __('Hours', 'meta-conductor'),
+            __('Days', 'meta-conductor'),
+        ]);
+        // A nested row's condition reads its own siblings, so no type gate here.
+        $offset_slot = [
+            'field'    => 'slot',
+            'operator' => 'in',
+            'value'    => array_keys(TermsFromDateWindowHandler::OFFSET_SLOTS),
+        ];
 
         return [
             $heading('source_heading', __('Source', 'meta-conductor'), '', 'body'),
@@ -263,7 +303,7 @@ final class TermsFromDateWindowRules extends RuleType {
                 'group'       => 'tail',
                 'type'        => 'select',
                 'label'       => __('Missing date handling', 'meta-conductor'),
-                'description' => __('What to do when only one of the two dates is there. Used alone, a date without a time counts as during for that whole day. A date with a time has only a before and an after, so a "During the window" action never fires on it.', 'meta-conductor'),
+                'description' => __('What to do when only one of the two dates is there. Used alone, a date without a time counts as during for that whole day. A date with a time has only a before and an after, so an action during the window, shortly after the start or shortly before the end never fires on it.', 'meta-conductor'),
                 'default'     => 'collapse',
                 'columns'     => 12,
                 'args'        => [
@@ -292,13 +332,7 @@ final class TermsFromDateWindowRules extends RuleType {
                 'default' => 'days',
                 'columns' => 6,
                 'when'    => $derive,
-                'args'    => [
-                    'options' => array_combine(TermsFromDateWindowHandler::UNITS, [
-                        __('Minutes', 'meta-conductor'),
-                        __('Hours', 'meta-conductor'),
-                        __('Days', 'meta-conductor'),
-                    ]),
-                ],
+                'args'    => ['options' => $units],
             ],
             $heading('effect_heading', __('Effect', 'meta-conductor')),
             [
@@ -306,7 +340,7 @@ final class TermsFromDateWindowRules extends RuleType {
                 'group'       => 'tail',
                 'type'        => 'repeater',
                 'label'       => __('Actions', 'meta-conductor'),
-                'description' => __('The rule owns every term named here. Each time it runs on a post, it adds the terms for the current phase and removes the others, whoever applied them. An action with no term is ignored.', 'meta-conductor'),
+                'description' => __('The rule owns every term named here. Each time it runs on a post, it adds the terms of the actions active at that moment and removes the others, whoever applied them. An action with no term, or a "shortly" action with no duration, is ignored.', 'meta-conductor'),
                 'columns'     => 12,
                 'args'        => [
                     'sortable'      => true,
@@ -316,15 +350,22 @@ final class TermsFromDateWindowRules extends RuleType {
                         [
                             'id'      => 'slot',
                             'type'    => 'select',
-                            'label'   => __('Phase', 'meta-conductor'),
+                            'label'   => __('When', 'meta-conductor'),
                             'default' => 'during',
                             'columns' => 6,
                             'args'    => [
-                                'options' => array_combine(TermsFromDateWindowHandler::PHASES, [
-                                    __('Before the start', 'meta-conductor'),
-                                    __('During the window', 'meta-conductor'),
-                                    __('After the end', 'meta-conductor'),
-                                ]),
+                                'options' => array_combine(
+                                    array_merge(TermsFromDateWindowHandler::PHASES, array_keys(TermsFromDateWindowHandler::OFFSET_SLOTS)),
+                                    [
+                                        __('Before the start', 'meta-conductor'),
+                                        __('During the window', 'meta-conductor'),
+                                        __('After the end', 'meta-conductor'),
+                                        __('Shortly before the start', 'meta-conductor'),
+                                        __('Shortly after the start', 'meta-conductor'),
+                                        __('Shortly before the end', 'meta-conductor'),
+                                        __('Shortly after the end', 'meta-conductor'),
+                                    ]
+                                ),
                             ],
                         ],
                         [
@@ -337,6 +378,37 @@ final class TermsFromDateWindowRules extends RuleType {
                                 'multiple' => true,
                                 'max'      => 1,
                                 'options'  => ConfigHelpers::all_term_options(),
+                            ],
+                        ],
+                        [
+                            'id'          => 'offset_amount',
+                            'type'        => 'number',
+                            'label'       => __('How long', 'meta-conductor'),
+                            'description' => __('Measured from the start or the end, never reaching across it. Posts are checked only when the rule runs on them, so a window shorter than the time between runs can be missed.', 'meta-conductor'),
+                            'default'     => 1,
+                            'columns'     => 6,
+                            'conditions'  => $offset_slot,
+                            'args'        => ['integer' => true, 'min' => 1],
+                        ],
+                        [
+                            'id'         => 'offset_unit',
+                            'type'       => 'select',
+                            'label'      => __('Unit', 'meta-conductor'),
+                            'default'    => 'days',
+                            'columns'    => 6,
+                            'conditions' => $offset_slot,
+                            'args'       => ['options' => $units],
+                        ],
+                        [
+                            'id'          => 'supersedes',
+                            'type'        => 'select',
+                            'label'       => __('Supersedes (optional)', 'meta-conductor'),
+                            'description' => __('Terms to remove while this action is active. Main terms are those of the actions covering the whole of the same phase. Only terms this rule applies are removed, and never this action\'s own.', 'meta-conductor'),
+                            'columns'     => 12,
+                            'args'        => [
+                                'multiple' => true,
+                                'options'  => [TermsFromDateWindowHandler::MAIN_TERMS => __('This phase\'s main terms', 'meta-conductor')]
+                                    + ConfigHelpers::all_term_options(),
                             ],
                         ],
                     ],

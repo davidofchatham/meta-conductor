@@ -445,13 +445,26 @@ $actions = $by_id['actions'] ?? [];
 $nested  = $actions['args']['subfields'] ?? [];
 $check('actions is a sortable nested repeater',
     ($actions['type'] ?? '') === 'repeater' && !empty($actions['args']['sortable']));
-$check('an action row is exactly slot and term', array_column($nested, 'id') === ['slot', 'term']);
-$check('no action subfield is gated: every slot reads both',
-    array_filter($nested, fn($s) => isset($s['conditions'])) === []);
-$check('the slot select offers exactly the whole-phase slots',
-    array_keys($nested[0]['args']['options'] ?? []) === ['before', 'during', 'after']);
+$nested_by_id = array_column($nested, null, 'id');
+$check('an action row is slot, term, offset and supersedes',
+    array_column($nested, 'id') === ['slot', 'term', 'offset_amount', 'offset_unit', 'supersedes']);
+$check('only the offset pair is gated: every slot reads the rest',
+    array_keys(array_filter($nested_by_id, fn($s) => isset($s['conditions']))) === ['offset_amount', 'offset_unit']);
+$slots = ['before', 'during', 'after', 'about_to_start', 'just_started', 'about_to_end', 'just_ended'];
+$check('the slot select offers the three phases and the four offset slots',
+    array_keys($nested_by_id['slot']['args']['options'] ?? []) === $slots);
+foreach ($slots as $slot) {
+    $offset = !in_array($slot, ['before', 'during', 'after'], true);
+    foreach (['offset_amount', 'offset_unit'] as $id) {
+        $check("$id " . ($offset ? 'shows' : 'is hidden') . " on a $slot action",
+            Conditions::evaluate($nested_by_id[$id]['conditions'] ?? [], ['slot' => $slot]) === $offset);
+    }
+}
 $check('the action term stores at most one, as [N]',
-    !empty($nested[1]['args']['multiple']) && ($nested[1]['args']['max'] ?? 0) === 1);
+    !empty($nested_by_id['term']['args']['multiple']) && ($nested_by_id['term']['args']['max'] ?? 0) === 1);
+$check('supersedes is a multi-select offering the main-terms entry',
+    !empty($nested_by_id['supersedes']['args']['multiple'])
+    && isset($nested_by_id['supersedes']['args']['options']['main']));
 $check('each trigger picker is gated to the type and its own Trigger choice',
     $gate_of('trigger_term_id') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'term'])
     && $gate_of('trigger_taxonomy') === ConfigHelpers::gate(['terms_from_trigger_term'], ['trigger_type' => 'taxonomy']));

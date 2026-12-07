@@ -22,7 +22,18 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /** The phases, in time order. Each is also the slot of a whole-phase action. */
     public const PHASES = ['before', 'during', 'after'];
 
-    /** Fallback duration units. */
+    /** The offset slots: `[phase, boundary measured from, direction]`. */
+    public const OFFSET_SLOTS = [
+        'about_to_start' => ['before', 'start', -1],
+        'just_started'   => ['during', 'start', 1],
+        'about_to_end'   => ['during', 'end', -1],
+        'just_ended'     => ['after', 'end', 1],
+    ];
+
+    /** The `supersedes` pseudo-entry "This phase's main terms". */
+    public const MAIN_TERMS = 'main';
+
+    /** Offset and fallback duration units. */
     public const UNITS = ['minutes', 'hours', 'days'];
 
     /** Boundary sources read per post. */
@@ -150,23 +161,54 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * is collapse. A field boundary names its meta key in `field`; an ACF one
      * also carries `field_key`, split from the whole stored reference.
      * Each action's `slot` becomes `{phase, interval}`; a null
-     * interval is the whole phase. An action with no term, or a slot not known
-     * here, is dropped: Wireframe applies no `required` check to nested rows,
-     * so unfinished ones are stored.
+     * interval is the whole phase, else it is a duration beside one boundary.
+     * An action with no term, a slot not known here, or an offset slot with no
+     * usable duration is dropped: Wireframe applies no `required` check to
+     * nested rows, so unfinished ones are stored.
      *
-     * @return array{start:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},end:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:null,term:int}>}
+     * `supersedes` becomes a term ID list: `MAIN_TERMS` stands for the terms of
+     * every whole-phase action in the same phase, and an action's own term is
+     * never in its list.
+     *
+     * @return array{start:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},end:array{source:mixed,date:mixed,time:mixed,field:string,field_key:string},derive:bool,fallback:array{amount:mixed,unit:mixed},actions:array<int,array{phase:string,interval:?array{boundary:string,sign:int,amount:mixed,unit:mixed},term:int,supersedes:int[]}>}
      */
     public static function canonical(array $row): array {
-        $actions = [];
+        $actions = $mains = [];
         foreach ((array) ($row['actions'] ?? []) as $action) {
             $slot = $action['slot'] ?? '';
             // The term select stores [N].
             $term = $action['term'] ?? 0;
             $term = (int) (is_array($term) ? (reset($term) ?: 0) : $term);
-            if ($term > 0 && in_array($slot, self::PHASES, true)) {
-                $actions[] = ['phase' => $slot, 'interval' => null, 'term' => $term];
+            if ($term <= 0) {
+                continue;
+            }
+            $supersedes = (array) ($action['supersedes'] ?? []);
+            if (in_array($slot, self::PHASES, true)) {
+                $actions[] = ['phase' => $slot, 'interval' => null, 'term' => $term, 'supersedes' => $supersedes];
+                $mains[$slot][] = $term;
+            } elseif (is_string($slot) && isset(self::OFFSET_SLOTS[$slot])) {
+                [$phase, $boundary_side, $sign] = self::OFFSET_SLOTS[$slot];
+                $interval = [
+                    'boundary' => $boundary_side,
+                    'sign'     => $sign,
+                    'amount'   => $action['offset_amount'] ?? '',
+                    'unit'     => $action['offset_unit'] ?? '',
+                ];
+                if (self::amount($interval) !== null) {
+                    $actions[] = ['phase' => $phase, 'interval' => $interval, 'term' => $term, 'supersedes' => $supersedes];
+                }
             }
         }
+        // After the loop: `MAIN_TERMS` may name a phase action listed further down.
+        foreach ($actions as &$action) {
+            $displaced = [];
+            foreach ($action['supersedes'] as $entry) {
+                $named = $entry === self::MAIN_TERMS ? ($mains[$action['phase']] ?? []) : [(int) $entry];
+                $displaced = array_merge($displaced, $named);
+            }
+            $action['supersedes'] = array_values(array_diff(array_unique(array_filter($displaced)), [$action['term']]));
+        }
+        unset($action);
 
         $boundary = static function (string $side) use ($row): array {
             $source = ($row[$side . '_source'] ?? '') ?: 'typed';
@@ -199,8 +241,10 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * its phase term-space. Pure: no WordPress state, never memoized.
      *
      * The range is half-open `[start, end)`, so at a boundary instant the post
-     * is already in the later phase. A term any active action applies is wanted
-     * once; the rest of the space is removed.
+     * is already in the later phase. An action is active in its phase, and with
+     * an interval only inside it (see `in_window()`). A term any active action
+     * applies is wanted once, unless an active action supersedes it; the rest of
+     * the space is removed. So `supersedes` never widens what the rule removes.
      *
      * A boundary is missing when its source is `none`, or it is read from a
      * field and the post's value is absent or unparseable: see `range()` for
@@ -226,19 +270,54 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         [$start, $end] = $range;
         $phase = self::PHASES[$now < $start ? 0 : ($now < $end ? 1 : 2)];
 
-        $space = $wanted = [];
+        $space = $wanted = $displaced = [];
         foreach ($rule['actions'] as $action) {
             $space[$action['term']] = $action['term'];
-            if ($action['phase'] === $phase) {
+            if ($action['phase'] === $phase && self::in_window($action['interval'], $start, $end, $now)) {
                 $wanted[$action['term']] = $action['term'];
+                $displaced = array_merge($displaced, $action['supersedes']);
             }
         }
+        $wanted = array_diff($wanted, $displaced);
 
         return [
             'phase'  => $phase,
             'wanted' => array_values($wanted),
             'remove' => array_values(array_diff($space, $wanted)),
         ];
+    }
+
+    /**
+     * Whether two actions of one phase supersede each other's terms, so both
+     * terms go while both are active.
+     *
+     * @param array $rule `canonical()` output.
+     */
+    public static function mutual_supersedes(array $rule): bool {
+        foreach ($rule['actions'] as $a) {
+            foreach ($rule['actions'] as $b) {
+                if ($a['phase'] === $b['phase']
+                    && in_array($b['term'], $a['supersedes'], true)
+                    && in_array($a['term'], $b['supersedes'], true)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether `$now` is inside an action's interval, given it is already in the
+     * action's phase. Half-open like the range: `[boundary - offset, boundary)`
+     * or `[boundary, boundary + offset)`. The phase check holds the boundary
+     * side, so an offset longer than the range never straddles a boundary.
+     */
+    private static function in_window(?array $interval, \DateTimeImmutable $start, \DateTimeImmutable $end, \DateTimeInterface $now): bool {
+        if ($interval === null) {
+            return true;
+        }
+        $edge = self::shift($interval['boundary'] === 'start' ? $start : $end, $interval['sign'], $interval);
+        return $interval['sign'] < 0 ? $now >= $edge : $now < $edge;
     }
 
     /**
@@ -374,15 +453,21 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * fixed lengths.
      */
     private static function shift(\DateTimeImmutable $from, int $sign, array $duration): ?\DateTimeImmutable {
-        // The cap keeps a typo from overflowing the seconds arithmetic below.
-        $amount = filter_var($duration['amount'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000000]]);
-        if ($amount === false || !in_array($duration['unit'], self::UNITS, true)) {
+        $amount = self::amount($duration);
+        if ($amount === null) {
             return null;
         }
         if ($duration['unit'] === 'days') {
             return $from->modify(sprintf('%+d days', $sign * $amount));
         }
         return $from->setTimestamp($from->getTimestamp() + $sign * $amount * ($duration['unit'] === 'hours' ? 3600 : 60));
+    }
+
+    /** A duration's amount: a positive whole number of a known unit, else null. */
+    private static function amount(array $duration): ?int {
+        // The cap keeps a typo from overflowing the seconds arithmetic in `shift()`.
+        $amount = filter_var($duration['amount'], FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10000000]]);
+        return $amount === false || !in_array($duration['unit'], self::UNITS, true) ? null : $amount;
     }
 
     /**

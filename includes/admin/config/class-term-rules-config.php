@@ -68,6 +68,7 @@ namespace BWS\MetaConductor\Admin\Config;
 
 use BWS\MetaConductor\Admin\CollisionDetector;
 use BWS\MetaConductor\RuleTypes\FieldFromRelatedPostRules;
+use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\RuleTypes\Registry;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
 
@@ -156,6 +157,7 @@ class TermRulesConfig {
             'fields'      => array_values(array_filter([
                 // Null off the settings screen and when nothing is flagged.
                 FieldFromRelatedPostRules::loop_notice(),
+                TermsFromDateWindowRules::supersedes_notice(),
                 [
                     'id'    => OptionRuleStorage::KIND_TERM,
                     'type'  => 'repeater',

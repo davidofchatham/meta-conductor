@@ -125,6 +125,16 @@ class ConfigHelpers {
     }
 
     /**
+     * Rule titles as the list in an `html` notice. A title carries author text
+     * (a term name, an ACF field label) and `html` content interpolates `{word}`.
+     *
+     * @param string[] $titles Unescaped.
+     */
+    public static function notice_list(array $titles): string {
+        return implode(', ', array_map(static fn(string $t): string => str_replace(['{', '}'], ['&#123;', '&#125;'], esc_html($t)), $titles));
+    }
+
+    /**
      * A `conditions` clause restricting a kind-repeater subfield to the given
      * rule types.
      *

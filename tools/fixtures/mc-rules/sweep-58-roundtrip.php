@@ -207,7 +207,9 @@ foreach ($rows as $i => $row) {
     $window_rows++;
     $before = $row['actions'] ?? [];
     $after  = $sanitized[$i]['actions'] ?? [];
-    $note("date window row $i keeps its actions through sanitize", $before !== [] && $before == $after);
+    $note("date window row $i keeps its actions through sanitize", $before !== []
+        // Sanitize fills the unpicked multi-select.
+        && array_map(static fn($a) => $a + ['supersedes' => []], $before) == $after);
 }
 $note('the 3 seeded date window rows were checked', $window_rows === 3);
 
@@ -249,6 +251,17 @@ foreach (['start_source', 'start_acf_field', 'end_source', 'end_meta'] as $key) 
 }
 $note('field probe drops the hidden typed inputs',
     !isset($out['start_date']) && !isset($out['start_time']) && !isset($out['end_date']) && !isset($out['end_time']));
+
+// Offsets and supersedes (FW-3 06): the offset pair survives on an offset slot,
+// drops on a whole phase, and supersedes keeps its main-terms entry and terms.
+$offset = ['offset_amount' => 2, 'offset_unit' => 'hours', 'supersedes' => ['main', (string) $any_term], 'term' => [(string) $any_term]];
+$probe['actions'] = [['slot' => 'about_to_start'] + $offset, ['slot' => 'before'] + $offset];
+$out = RepeaterField::sanitize([$probe], $field['args'])[0]['actions'] ?? [];
+foreach (['slot', 'offset_amount', 'offset_unit', 'supersedes', 'term'] as $key) {
+    $note("offset probe '$key' survives sanitize", ($out[0][$key] ?? '(DROPPED)') == $probe['actions'][0][$key]);
+}
+$note('a whole-phase action drops the offset and keeps supersedes',
+    !isset($out[1]['offset_amount']) && !isset($out[1]['offset_unit']) && ($out[1]['supersedes'] ?? null) == $offset['supersedes']);
 
 echo $fail ? "\nSWEEP-58 FAIL: " . count($fail) . " failed\n" : "\nSWEEP-58 OK\n";
 exit($fail ? 1 : 0);

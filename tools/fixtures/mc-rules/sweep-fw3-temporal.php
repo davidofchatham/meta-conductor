@@ -8,19 +8,25 @@
  *            left alone.
  *   times    Boundaries with a time switch at that time on today's date.
  *   lone     A rule with only a start date, alone and with a derived end.
+ *   offsets  *Starting soon* inside its window displaces *Upcoming* and not a
+ *            term applied before and during (East); outside it, the reverse.
+ *   mutual   Two actions superseding each other remove both terms and raise
+ *            the rule notice.
  *   fields   A start read from an ACF date picker: each post tags by its own
  *            date; a post without the field, or with it empty, is untouched.
  *   apply    The Apply page's batch reconciles existing posts the same way.
  *   unswept  The type is off the shared daily cron.
  *
  * Terms stand in for the phases: Featured = Upcoming, Inland = On now,
- * Archived = Past. The filter is holding Coastal. Windows are placed relative
- * to the real now, in site time. Subjects: item-solo-a, item-solo-b.
+ * Archived = Past, West = Starting soon, East = Current. The filter is
+ * holding Coastal. Windows are placed relative to the real now, in site time. Subjects: item-solo-a, item-solo-b.
  *
  * Usage (one step per eval — rules are read through a request-lifetime memo):
  *   wp eval-file .../sweep-fw3-temporal.php phases
  *   wp eval-file .../sweep-fw3-temporal.php times
  *   wp eval-file .../sweep-fw3-temporal.php lone
+ *   wp eval-file .../sweep-fw3-temporal.php offsets
+ *   wp eval-file .../sweep-fw3-temporal.php mutual
  *   wp eval-file .../sweep-fw3-temporal.php fields
  *   wp eval-file .../sweep-fw3-temporal.php apply
  *   wp eval-file .../sweep-fw3-temporal.php unswept
@@ -34,6 +40,7 @@ require_once __DIR__ . '/sweep-lib.php';
 use BWS\MetaConductor\Core\ExistingPostsApplier;
 use BWS\MetaConductor\Core\RuleChoice;
 use BWS\MetaConductor\Core\TermDispatcher;
+use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
 use BWS\MetaConductor\Storage\StorageFactory;
 
@@ -175,6 +182,57 @@ switch ( $step ) {
 		mc_assert( 'derive a week from that start: On now', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
 		break;
 
+	case 'offsets':
+		$a    = mc_pid( 'item-solo-a' );
+		$soon = static function ( $days, array $supersedes ) {
+			return array(
+				'slot'          => 'about_to_start',
+				'term'          => array( mc_tid( 'topic-west' ) ),
+				'offset_amount' => $days,
+				'offset_unit'   => 'days',
+				'supersedes'    => $supersedes,
+			);
+		};
+		$current = static function ( $slot ) {
+			return array( 'slot' => $slot, 'term' => array( mc_tid( 'topic-east' ) ) );
+		};
+		// Starts in three days.
+		$rule = mc3_rule( '+3 days', '+6 days' );
+		$with = static function ( $days, array $supersedes ) use ( $rule, $soon, $current ) {
+			$rule['actions'] = array_merge( $rule['actions'], array( $current( 'before' ), $current( 'during' ), $soon( $days, $supersedes ) ) );
+			return $rule;
+		};
+
+		mc3_stage( $a, array( 'topic-coastal' ) );
+		mc3_author( array( $with( 5, array( (string) mc_tid( 'topic-featured' ) ) ) ) );
+		mc3_save( $a );
+		mc_assert( 'inside the window: Starting soon and Current, no Upcoming', mc3_slugs( $a ), array( 'coastal', 'east', 'west' ) );
+
+		mc3_author( array( $with( 1, array( (string) mc_tid( 'topic-featured' ) ) ) ) );
+		mc3_save( $a );
+		mc_assert( 'before the window: Upcoming and Current, no Starting soon', mc3_slugs( $a ), array( 'coastal', 'east', 'featured' ) );
+
+		mc3_author( array( $with( 5, array( 'main' ) ) ) );
+		mc3_save( $a );
+		mc_assert( 'main terms: Starting soon alone', mc3_slugs( $a ), array( 'coastal', 'west' ) );
+		mc_assert( 'no mutual pair: no notice', TermsFromDateWindowRules::supersedes_notice(), null );
+		break;
+
+	case 'mutual':
+		$a    = mc_pid( 'item-solo-a' );
+		$pair = static function ( $slug, $other ) {
+			return array( 'slot' => 'during', 'term' => array( mc_tid( $slug ) ), 'supersedes' => array( (string) mc_tid( $other ) ) );
+		};
+		$rule            = mc3_rule( '-2 days', '+2 days' );
+		$rule['actions'] = array( $pair( 'topic-east', 'topic-west' ), $pair( 'topic-west', 'topic-east' ) );
+
+		mc3_stage( $a, array( 'topic-coastal', 'topic-east', 'topic-west' ) );
+		mc3_author( array( $rule ) );
+		mc3_save( $a );
+		mc_assert( 'mutual supersedes: both terms go', mc3_slugs( $a ), array( 'coastal' ) );
+		mc_assert( 'mutual supersedes: the rule notice shows', null !== TermsFromDateWindowRules::supersedes_notice(), true );
+		break;
+
 	case 'fields':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -268,5 +326,5 @@ switch ( $step ) {
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | fields | apply | unswept | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | apply | unswept | restore." );
 }

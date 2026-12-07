@@ -304,6 +304,112 @@ $case('field start, typed end', $mixed_source, '2026-12-12 12:00:00', $during, [
 $case('field start missing, typed end runs alone', $mixed_source, '2026-12-15 12:00:00', $during, ['start' => $read('', 'date')]);
 $case('malformed typed end is inert whatever the field holds', ['end_date' => 'nope'] + $mixed_source, '2026-12-12 12:00:00', null, ['start' => $read('20261210', 'date')]);
 
+// --- Offset slots: a window beside a boundary, half-open like the range. ----
+const SOON       = 14;
+const JUST_OPEN  = 15;
+const LAST_CALL  = 16;
+const JUST_ENDED = 17;
+const CURRENT    = 18;
+
+$act = static fn(string $slot, int $term, $amount = null, string $unit = '', array $extra = []): array
+    => ['slot' => $slot, 'term' => [$term]]
+    + ($amount === null ? [] : ['offset_amount' => $amount, 'offset_unit' => $unit])
+    + $extra;
+
+$offsets = h18_row('2026-12-10', '19:00', '2026-12-15', '17:00', [
+    $act('before', UPCOMING),
+    $act('during', ON_NOW),
+    $act('after', PAST),
+    $act('about_to_start', SOON, 2, 'days'),
+    $act('just_started', JUST_OPEN, '3', 'hours'),
+    $act('about_to_end', LAST_CALL, 30, 'minutes'),
+    $act('just_ended', JUST_ENDED, 1, 'days'),
+]);
+foreach ([
+    'about to start: not yet'        => ['2026-12-08 18:59:59', 'before', [UPCOMING], [ON_NOW, PAST, SOON, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+    'about to start: opens'          => ['2026-12-08 19:00:00', 'before', [UPCOMING, SOON], [ON_NOW, PAST, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+    'about to start: last second'    => ['2026-12-10 18:59:59', 'before', [UPCOMING, SOON], [ON_NOW, PAST, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+    'just started: from the start'   => ['2026-12-10 19:00:00', 'during', [ON_NOW, JUST_OPEN], [UPCOMING, PAST, SOON, LAST_CALL, JUST_ENDED]],
+    'just started: last second'      => ['2026-12-10 21:59:59', 'during', [ON_NOW, JUST_OPEN], [UPCOMING, PAST, SOON, LAST_CALL, JUST_ENDED]],
+    'just started: closed'           => ['2026-12-10 22:00:00', 'during', [ON_NOW], [UPCOMING, PAST, SOON, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+    'about to end: not yet'          => ['2026-12-15 16:29:59', 'during', [ON_NOW], [UPCOMING, PAST, SOON, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+    'about to end: opens'            => ['2026-12-15 16:30:00', 'during', [ON_NOW, LAST_CALL], [UPCOMING, PAST, SOON, JUST_OPEN, JUST_ENDED]],
+    'just ended: from the end'       => ['2026-12-15 17:00:00', 'after', [PAST, JUST_ENDED], [UPCOMING, ON_NOW, SOON, JUST_OPEN, LAST_CALL]],
+    'just ended: last second'        => ['2026-12-16 16:59:59', 'after', [PAST, JUST_ENDED], [UPCOMING, ON_NOW, SOON, JUST_OPEN, LAST_CALL]],
+    'just ended: closed'             => ['2026-12-16 17:00:00', 'after', [PAST], [UPCOMING, ON_NOW, SOON, JUST_OPEN, LAST_CALL, JUST_ENDED]],
+] as $label => [$now, $phase, $wanted, $remove]) {
+    $case($label, $offsets, $now, [$phase, $wanted, $remove]);
+}
+
+// An offset longer than the range stays in its own phase.
+$short = h18_row('2026-12-10', '19:00', '2026-12-10', '20:00', [
+    $act('about_to_end', LAST_CALL, 3, 'hours'),
+    $act('just_started', JUST_OPEN, 3, 'hours'),
+]);
+$case('about to end never reaches back before the start', $short, '2026-12-10 18:00:00', ['before', [], [LAST_CALL, JUST_OPEN]]);
+$case('both offsets cover the short range', $short, '2026-12-10 19:30:00', ['during', [LAST_CALL, JUST_OPEN], []]);
+$case('just started never runs on past the end', $short, '2026-12-10 20:00:00', ['after', [], [LAST_CALL, JUST_OPEN]]);
+
+// New York springs forward on 2027-03-14 at 02:00.
+$spring = static fn(string $unit, int $amount): array
+    => h18_row('2027-03-14', '12:00', '2027-03-20', '', [$act('about_to_start', SOON, $amount, $unit)]);
+$case('a day offset is a calendar day across DST: not yet', $spring('days', 1), '2027-03-13 11:59:59', ['before', [], [SOON]]);
+$case('a day offset is a calendar day across DST: same clock time', $spring('days', 1), '2027-03-13 12:00:00', ['before', [SOON], []]);
+$case('24 hours is a fixed length across DST: not yet', $spring('hours', 24), '2027-03-13 10:59:59', ['before', [], [SOON]]);
+$case('24 hours is a fixed length across DST: opens', $spring('hours', 24), '2027-03-13 11:00:00', ['before', [SOON], []]);
+
+// An offset action with no usable offset is unfinished, like one with no term.
+foreach (['no amount' => ['', 'days'], 'zero' => [0, 'days'], 'unknown unit' => [1, 'weeks']] as $label => [$amount, $unit]) {
+    $case("offset action ignored: $label", h18_row('2026-12-10', '', '2026-12-15', '', [
+        $act('before', UPCOMING),
+        $act('about_to_start', SOON, $amount, $unit),
+    ]), '2026-12-09 12:00:00', ['before', [UPCOMING], []]);
+}
+
+// --- Supersedes: what an active action displaces. ---------------------------
+// Example D: Upcoming and Current before the start, Current during it, and
+// Starting soon displacing Upcoming for the last two days.
+$soon = static fn(array $supersedes): array => h18_row('2026-12-10', '', '2026-12-15', '', [
+    $act('before', UPCOMING),
+    $act('before', CURRENT),
+    $act('during', CURRENT),
+    // The multi-select stores strings.
+    $act('about_to_start', SOON, 2, 'days', ['supersedes' => $supersedes]),
+]);
+$d = $soon([(string) UPCOMING]);
+$case('example D: Current survives beside Starting soon', $d, '2026-12-09 12:00:00', ['before', [CURRENT, SOON], [UPCOMING]]);
+$case('an inactive action displaces nothing', $d, '2026-12-01 12:00:00', ['before', [UPCOMING, CURRENT], [SOON]]);
+$case('main terms: every whole-phase term of this phase', $soon(['main']), '2026-12-09 12:00:00', ['before', [SOON], [UPCOMING, CURRENT]]);
+$case('a superseded term outside the term-space is ignored', $soon(['99']), '2026-12-09 12:00:00', ['before', [UPCOMING, CURRENT, SOON], []]);
+$case('an action never displaces its own term', $soon([(string) SOON]), '2026-12-09 12:00:00', ['before', [UPCOMING, CURRENT, SOON], []]);
+$case('an unfinished supersedes value is ignored', $soon(['', 'junk']), '2026-12-09 12:00:00', ['before', [UPCOMING, CURRENT, SOON], []]);
+
+$over = static fn(int $term): array => ['supersedes' => [(string) $term]];
+$mutual = h18_row('2026-12-10', '', '2026-12-15', '', [
+    $act('during', ON_NOW, null, '', $over(CURRENT)),
+    $act('during', CURRENT, null, '', $over(ON_NOW)),
+]);
+$case('mutual supersedes: both go', $mutual, '2026-12-12 12:00:00', ['during', [], [ON_NOW, CURRENT]]);
+
+foreach ([
+    'a mutual pair'               => [true, $mutual],
+    'one way only'                => [false, $d],
+    'each other, different phase' => [false, h18_row('2026-12-10', '', '2026-12-15', '', [
+        $act('before', ON_NOW, null, '', $over(CURRENT)),
+        $act('during', CURRENT, null, '', $over(ON_NOW)),
+    ])],
+    'main terms pointing back'    => [true, h18_row('2026-12-10', '', '2026-12-15', '', [
+        $act('before', UPCOMING, null, '', $over(SOON)),
+        $act('about_to_start', SOON, 2, 'days', ['supersedes' => ['main']]),
+    ])],
+] as $label => [$want, $row]) {
+    $total++;
+    if (H::mutual_supersedes(H::canonical($row)) !== $want) {
+        $fail++;
+        echo "FAIL  mutual supersedes: $label\n";
+    }
+}
+
 // --- Shared date-and-time rules, vectors version 2. -------------------------
 // Vendored byte for byte. Every row runs under *collapse*: a single value as a
 // lone start, a range as start and end.

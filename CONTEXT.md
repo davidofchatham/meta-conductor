@@ -185,7 +185,7 @@ _Avoid_: polling interval (cadence is derived, not a user-set poll).
 A unit within a rule scoped to exactly one **phase**: an active window (the whole phase, or a boundary ± **offset**) plus a **supersedes** list and an effect. While "now" is in the window, the action's effect is in force. A term wanted in two phases is two actions naming the same term; a term wanted by any active action counts once and is never removed by another action being inactive. The 0.x UI picks the window from a fixed **slot** list (before, during, after, about-to-start, just-started, about-to-end, just-ended); a later free builder adds a custom slot over the same stored `actions[]`. The only effect in the first cut is applying a term; a status effect is separate future work.
 
 **Supersedes**:
-The terms an active **action** displaces while it is active. Empty means its term applies alongside every other active action's. Besides real terms it offers one pseudo-entry, "This phase's main terms", which resolves to the terms of every whole-phase action in the same phase. Reconciling a post: the wanted set is every active action's applied term, minus every term named by an active action's supersedes list; any **phase term-space** term not wanted is removed. Two active actions that supersede each other's terms both lose them; the admin warns.
+The terms an active **action** displaces while it is active. Empty means its term applies alongside every other active action's. Besides real terms it offers one pseudo-entry, "This phase's main terms", which resolves to the terms of every whole-phase action in the same phase. An action never displaces its own term. Reconciling a post: the wanted set is every active action's applied term, minus every term named by an active action's supersedes list; any **phase term-space** term not wanted is removed. Two active actions that supersede each other's terms both lose them; the admin warns.
 _Avoid_: overlap, stack/replace (retired — a replace could not say *which* terms it displaced, so it removed terms the author meant to keep), mode (it read as the same axis as **claim**, which it is not: supersedes combines concurrent effects within one rule; a claim is what one rule does about pre-existing state).
 
 **Applied term**:
@@ -232,7 +232,7 @@ The residual real collision is a post carrying *both* keys — or two typed-boun
 > **Dev:** What if `event_end` was never filled in?
 > **Author:** Then end has no field value. If the rule sets a **fallback duration**, end is a **derived boundary** = start + that duration. If not, the rule has no *end* boundary at all and runs as a single-boundary rule. If `event_start` is a date-only field, *during* is the start day; if it holds a time, there are only **before** / **after**.
 > **Dev:** Could a post be both "On Now" and "Closing Soon" at once?
-> **Author:** Only if the about-to-end action's **overlap** is *stack*. In *replace* it supersedes "On Now" inside the **during** phase. Either way both are during-phase terms and both vanish when the post enters **after**.
+> **Author:** Yes, unless the about-to-end action's **supersedes** list names "On Now", which then goes while that action is active. Either way both are during-phase terms and both vanish when the post enters **after**.
 
 ### Example dialogue — two rules on one taxonomy
 
