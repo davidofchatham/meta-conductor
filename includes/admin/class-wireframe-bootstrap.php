@@ -22,6 +22,9 @@ if (!defined('ABSPATH')) {
 
 class WireframeBootstrap {
 
+    /** Wireframe boot prefix, which is also the plugin's REST namespace root. */
+    private const PREFIX = 'bws-meta-conductor';
+
     /**
      * Initialize hooks.
      */
@@ -393,12 +396,27 @@ JS);
     }
 
     /**
-     * Boot Wireframe\App with the assembled config.
+     * Whether this request needs the settings UI built.
      *
-     * Gated to admin + REST contexts. Front-end requests skip boot entirely —
-     * BWS_Config_Helpers::all_term_options() does a full get_terms() scan
-     * across every public taxonomy, which is wasted work outside the
-     * settings UI and its save endpoint.
+     * Building it costs a full `get_terms()` scan of every public taxonomy, so
+     * only wp-admin page loads and the plugin's own REST routes pay it. (#100)
+     */
+    public static function should_boot(string $request_uri, string $rest_prefix, bool $is_admin, bool $doing_ajax): bool {
+        // Checked first: `is_admin()` is true on admin-ajax.php.
+        if ($doing_ajax) {
+            return false;
+        }
+
+        // Decoded so `rest_route=%2F...` matches.
+        $uri     = rawurldecode($request_uri);
+        $is_rest = str_contains($uri, '/' . $rest_prefix . '/' . self::PREFIX . '/')
+            || str_contains($uri, 'rest_route=/' . self::PREFIX . '/');
+
+        return $is_admin || $is_rest;
+    }
+
+    /**
+     * Boot Wireframe\App with the assembled config, when `should_boot()` says so.
      */
     public static function boot(): void {
         if (!class_exists(\Wireframe\App::class)) {
@@ -406,13 +424,10 @@ JS);
         }
 
         // `REST_REQUEST` constant isn't defined until `parse_request` (well
-        // after our `init` priority 10 boot), so detect REST via the URL
-        // prefix instead. Both forms of permalinks supported.
-        $rest_prefix = trailingslashit(rest_get_url_prefix());
+        // after our `init` priority 10 boot), so `should_boot()` detects REST
+        // from the URL instead.
         $request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
-        $is_rest     = str_contains($request_uri, '/' . $rest_prefix) || str_contains($request_uri, '?rest_route=');
-
-        if (!is_admin() && !$is_rest) {
+        if (!self::should_boot($request_uri, rest_get_url_prefix(), is_admin(), wp_doing_ajax())) {
             return;
         }
 
@@ -435,7 +450,7 @@ JS);
         // (wp-wireframe#5) is fixed as of 1.0.6, but the `pages[]` form stays
         // — it's the natural shape for adding more Wireframe pages later.
         \Wireframe\App::boot([
-            'prefix'     => 'bws-meta-conductor',
+            'prefix'     => self::PREFIX,
             'capability' => 'manage_options',
             'version'    => defined('META_CONDUCTOR_VERSION') ? META_CONDUCTOR_VERSION : '0.3.0',
             // Symlinked installs (local dev) resolve the package via realpath()
@@ -468,7 +483,7 @@ JS);
         // into `bws_meta_conductor_settings`. Built after the repair above,
         // so its dropdown reads the rows the settings repeater renders.
         \Wireframe\App::boot([
-            'prefix'     => 'bws-meta-conductor',
+            'prefix'     => self::PREFIX,
             'capability' => 'manage_options',
             'version'    => defined('META_CONDUCTOR_VERSION') ? META_CONDUCTOR_VERSION : '0.3.0',
             'option_key' => ApplyPage::OPTION_KEY,

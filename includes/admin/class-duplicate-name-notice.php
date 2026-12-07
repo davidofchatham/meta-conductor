@@ -8,9 +8,9 @@
  * is advisory: it tells the author which posts to rename.
  *
  * COST. Computed only while the Format & Transform tab is being rendered —
- * `WireframeConfig::build()` runs on every admin and REST request, so the field
- * gates itself on the settings page's own screen and returns nothing anywhere
- * else. One grouped query, limited to the types that have an enabled flat row.
+ * `WireframeConfig::build()` runs on every wp-admin page load and every request
+ * to the plugin's REST routes, so the field gates itself on the settings page's
+ * own screen and returns nothing anywhere else. One grouped query, limited to the types that have an enabled flat row.
  * Nothing runs on the front end.
  *
  * @package Meta_Conductor

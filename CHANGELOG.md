@@ -25,6 +25,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The settings page is no longer built on every AJAX and REST request.** Heartbeats, front-end AJAX and the block editor's REST calls loaded every term of every public taxonomy. Only wp-admin page loads and the plugin's own REST routes build it now. (#100)
 - **Deleting the plugin now cleans up after it** (#97). The uninstall routine was never wired up, so a deleted plugin left everything in the database. It now always clears its scheduled events, its activation notices, its caches and its leftover tables. Rules and settings stay unless *Delete all data when the plugin is deleted* is on, so a delete-and-reinstall keeps them by default.
 - **An impossible date-time written as `YYYY-MM-DDTHH:MM` (with or without seconds) no longer rolls over to a later date.** A value such as `2026-02-30T10:00` now reads as no date, so a date token over it renders empty. Before, it rendered as 2 March. No stored shape changes.
 - **A date rule with an incomplete or invalid window does nothing.** If a typed date is missing or is not a real date, or a typed start is not before its typed end, the rule neither adds nor removes any term, on save or in a sweep. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires a typed date, so a missing one comes only from a hand-written or imported rule.

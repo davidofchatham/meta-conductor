@@ -35,19 +35,7 @@ are cross-handler traps, not ACF-specific. Read before building or migrating a
 handler (temporal-rule, status-mirroring, and the Phase-4 rule-list rework —
 seven type-keyed arrays → two ordered per-effect-kind lists — all hit several).
 
-1. **Wireframe reads the option RAW** (`get_option`, no filter seam), bypassing
-   `normalize_rule_shape`. A read-time migration that RENAMES or REMOVES a key is
-   invisible to the admin form → the form binds the new key, finds it absent,
-   falls back to the config default, and a resave PERSISTS that default
-   (corruption). Any key-renaming migration needs a one-time, flag-gated option
-   REWRITE, not just read-time normalization. (B6) Directional adapters that
-   reshape the SAME key (array↔scalar) are safe — the admin round-trips them.
-   **The Phase-4 rule-list rework is exactly this trap, at the top-level-key
-   level:** folding the seven per-type arrays into `term_rules` / `format_rules`
-   must REWRITE storage before Wireframe reads the option raw, or the repeaters
-   render empty and a resave wipes every rule. It also needs a **read-time
-   adapter**, not only the rewrite — `WireframeBootstrap::boot` runs on admin and
-   REST requests only, while handlers read storage on front-end and cron saves.
+1. **Wireframe reads the option RAW** (`get_option`, no filter seam), bypassing `normalize_rule_shape`. A read-time migration that RENAMES or REMOVES a key is invisible to the admin form → the form binds the new key, finds it absent, falls back to the config default, and a resave PERSISTS that default (corruption). Any key-renaming migration needs a one-time, flag-gated option REWRITE, not just read-time normalization. (B6) Directional adapters that reshape the SAME key (array↔scalar) are safe — the admin round-trips them. **The Phase-4 rule-list rework is exactly this trap, at the top-level-key level:** folding the seven per-type arrays into `term_rules` / `format_rules` must REWRITE storage before Wireframe reads the option raw, or the repeaters render empty and a resave wipes every rule. It also needs a **read-time adapter**, not only the rewrite — `WireframeBootstrap::boot` runs on wp-admin page loads and the plugin's own REST routes only, while handlers read storage on front-end, AJAX, other REST and cron saves.
 
 2. **Never gate a destructive write on post-type match alone.** A rule whose
    target type is `''`=any matches every post; combined with a replace/remove

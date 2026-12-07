@@ -496,6 +496,20 @@ Blocked by: —  •  Interacts with: FW-30, FW-35, FW-64
 
 ---
 
+#### FW-81 — Build the settings config only for the pages that show it
+
+Every wp-admin page load still builds both Wireframe pages' config, including the `get_terms()` scan of every public taxonomy, though only the plugin's own pages and REST routes read it.
+
+Detail home: none; this row carries it. Left over from #100, which removed the AJAX and other-REST cost.
+
+Progress: Not started.
+
+Open: what Wireframe needs at `admin_menu` to register the menu without a built config (it takes `config` eagerly and has no lazy form).
+
+Blocked by: —  •  Interacts with: —
+
+---
+
 ### Admin tools and diagnostics
 
 Author-facing surfaces outside the rule editor: the Apply page and its follow-ups, validation, diagnostics, and standalone tools.

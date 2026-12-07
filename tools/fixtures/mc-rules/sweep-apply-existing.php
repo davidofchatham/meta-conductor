@@ -810,7 +810,7 @@ switch ( $step ) {
 		} );
 
 		// Boot Wireframe as a REST request would; CLI skips it.
-		$_SERVER['REQUEST_URI'] = '/' . rest_get_url_prefix() . '/';
+		$_SERVER['REQUEST_URI'] = '/' . rest_get_url_prefix() . '/bws-meta-conductor/v1/';
 		WireframeBootstrap::boot();
 		if ( did_action( 'rest_api_init' ) ) {
 			\Wireframe\Rest\SettingsController::register();
