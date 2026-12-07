@@ -186,11 +186,10 @@ if (!function_exists('bws_meta_manager_init')) {
 		
 		// Clear all scheduled events
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
-		if (class_exists(\BWS\MetaConductor\Core\TemporalSweep::class)) {
-			\BWS\MetaConductor\Core\TemporalSweep::unschedule();
-			foreach (array_keys(\BWS\MetaConductor\Core\TemporalSweep::HOOKS) as $tier) {
-				delete_option(\BWS\MetaConductor\Core\TemporalSweep::LAST_RUN . $tier);
-			}
+		// Literal names: no autoloader at uninstall, the plugin is inactive.
+		foreach (array('hourly', 'daily') as $tier) {
+			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier);
+			delete_option('bws_mc_temporal_last_run_' . $tier);
 		}
 		
 		// Remove database tables if they exist
