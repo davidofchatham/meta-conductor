@@ -49,6 +49,23 @@ final class TermsFromDateWindowRules extends RuleType {
     }
 
     /**
+     * The meta keys that confine a row to its own posts, for a window read
+     * from post fields alone. Empty when a boundary is typed, none names a
+     * field, or a field does not resolve, so the collision check still warns.
+     *
+     * @return string[]
+     */
+    public function boundary_keys(array $row): array {
+        $rule = TermsFromDateWindowHandler::resolve_fields(TermsFromDateWindowHandler::canonical($row));
+        $field_only = ['none', ...TermsFromDateWindowHandler::FIELD_SOURCES];
+        if ($rule === null || array_diff([$rule['start']['source'], $rule['end']['source']], $field_only)) {
+            return [];
+        }
+
+        return TermsFromDateWindowHandler::field_keys($rule);
+    }
+
+    /**
      * Date-first — the window is the most salient part of a manually
      * configured date rule — then a sentence:
      *   {start}–{end}: Apply {terms} to {scope}{ with {filter}}

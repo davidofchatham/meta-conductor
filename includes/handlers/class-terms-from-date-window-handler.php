@@ -210,6 +210,17 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
         return $rule;
     }
 
+    /** The meta keys a resolved rule reads its boundaries from. */
+    public static function field_keys(array $canonical): array {
+        $keys = [];
+        foreach (['start', 'end'] as $side) {
+            if (in_array($canonical[$side]['source'], self::FIELD_SOURCES, true)) {
+                $keys[$canonical[$side]['field']] = $canonical[$side]['field'];
+            }
+        }
+        return array_values($keys);
+    }
+
     /**
      * The source presets by id: the in-box map run through `PRESETS_FILTER`.
      *

@@ -20,7 +20,8 @@
  *   4. The named contradictions — #51's ancestors pair, #69's cancelling pair,
  *      the format kind's first-match-wins — and the generic fallback.
  *   5. The advisory's boundaries: disabled rows, half-authored rows, disjoint
- *      post types, and the date window NOT being a disjointness signal.
+ *      post types, and the date window's dates NOT being a disjointness signal
+ *      (disjoint boundary KEYS are).
  *
  * Run:  php tests/verify-collision-detector.php   (local PHP CLI, no WP needed)
  *
@@ -44,6 +45,7 @@ $GLOBALS['mc_hooks'] = [];
 if (!function_exists('add_action')) { function add_action($h, $cb = null, $p = 10, $n = 1) { $GLOBALS['mc_hooks'][] = $h; } }
 if (!function_exists('add_filter')) { function add_filter($h, $cb = null, $p = 10, $n = 1) { $GLOBALS['mc_hooks'][] = $h; } }
 if (!function_exists('is_wp_error')) { function is_wp_error($t) { return false; } }
+if (!function_exists('apply_filters')) { function apply_filters($h, $v) { return $v; } }
 if (!function_exists('get_option'))    { function get_option($n, $d = false) { return $GLOBALS['mc_options'][$n] ?? $d; } }
 if (!function_exists('update_option')) { function update_option($n, $v, $a = null) { return true; } }
 // The REAL inverse of esc_html. `row_title` is stored already escaped (the
@@ -94,6 +96,7 @@ if (!function_exists('acf_get_field')) {
             'field_mc_r' => ['key' => 'field_mc_r', 'label' => 'Roster',       'name' => 'roster', 'type' => 'repeater'],
             'field_mc_rl' => ['key' => 'field_mc_rl', 'label' => 'Line',       'name' => 'line', 'parent' => 'field_mc_r'],
             'field_mc_rp' => ['key' => 'field_mc_rp', 'label' => 'Position',   'name' => 'pos',  'parent' => 'field_mc_r'],
+            'field_mc_d' => ['key' => 'field_mc_d', 'label' => 'Event date',   'name' => 'event_date', 'type' => 'date_picker'],
         ];
         return $fields[$key] ?? false;
     }
@@ -478,6 +481,36 @@ $check('#69: changing one rule\'s target term clears it',
 // on every pair of date rules in a taxonomy gets ignored).
 $check('#69: two date rules on different terms in one taxonomy are independent',
     $scan($KIND_TERM, $s69_retarget) === []);
+
+// --- 6b. Field boundaries: disjoint keys keep two date windows apart. -------
+
+$window = fn(array $boundaries) => $boundaries + ['type' => 'terms_from_date_window', 'enabled' => true,
+    'post_types' => ['mc_item'], 'actions' => [['slot' => 'during', 'term' => [21]]]];
+$meta = fn(string $start, string $end = '') => $window(['start_source' => 'meta', 'start_meta' => $start,
+    'end_source' => $end === '' ? 'none' : 'meta', 'end_meta' => $end]);
+$typed = $window(['start_date' => '2020-01-01', 'end_date' => '2020-12-31']);
+$both  = fn(array $a, array $b) => $codes($scan($KIND_TERM, [$a, $b]));
+
+$check('disjoint boundary keys do not collide',
+    $both($meta('event_start', 'event_end'), $meta('sale_start', 'sale_end')) === []);
+$check('intersecting boundary keys collide, whichever side names the shared key',
+    $both($meta('event_start', 'event_end'), $meta('sale_start', 'event_start')) === ['shared_term_cancels']);
+$check('two typed rows sharing a term collide',
+    $both($typed, $typed) === ['shared_term_cancels']);
+$check('a typed row and a field row collide',
+    $both($typed, $meta('sale_start')) === ['shared_term_cancels']);
+$check('a row mixing a typed and a field boundary still collides',
+    $both($window(['start_source' => 'meta', 'start_meta' => 'event_start', 'end_date' => '2020-12-31']), $meta('sale_start')) === ['shared_term_cancels']);
+$check('an ACF boundary is compared by the meta key ACF stores it under',
+    $both($window(['start_source' => 'acf', 'start_acf_field' => 'mc_item:old_name:field_mc_d', 'end_source' => 'none']), $meta('event_date')) === ['shared_term_cancels']
+    && $both($window(['start_source' => 'acf', 'start_acf_field' => 'mc_item:event_date:field_mc_d', 'end_source' => 'none']), $meta('sale_start')) === []);
+$check('a source preset is compared by the keys it supplies',
+    $both($window(['source_preset' => 'pie_calendar']), $meta('sale_start')) === []
+    && $both($window(['source_preset' => 'pie_calendar']), $meta('_piecal_end_date')) === ['shared_term_cancels']);
+$check('a field boundary naming no key yet proves nothing, so the pair still collides',
+    $both($meta(''), $meta('sale_start')) === ['shared_term_cancels']);
+$check('a field row and a trigger rule over one term still collide',
+    $both($meta('sale_start'), ['type' => 'terms_from_trigger_term', 'post_types' => ['mc_item'], 'target_term_id' => 21]) === ['shared_target']);
 
 // --- 7. terms_from_trigger_term: only a bidirectional rule can cancel. ----------------
 

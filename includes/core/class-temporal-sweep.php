@@ -209,7 +209,7 @@ final class TemporalSweep {
      * @return int[]
      */
     private static function candidates(array $rule, array $canonical, int $since, int $until, int $after, TermsFromDateWindowHandler $handler): array {
-        $keys = self::field_keys($canonical);
+        $keys = TermsFromDateWindowHandler::field_keys($canonical);
         if (!$keys && !self::in_window(TermsFromDateWindowHandler::edges($canonical, wp_timezone()), $since, $until)) {
             return [];
         }
@@ -239,7 +239,7 @@ final class TemporalSweep {
         if (!$handler->in_gate($post_id, $rule)) {
             return false;
         }
-        if (!self::field_keys($canonical)) {
+        if (!TermsFromDateWindowHandler::field_keys($canonical)) {
             return true;
         }
         $values = $handler->read_boundaries($post_id, $canonical);
@@ -248,17 +248,6 @@ final class TemporalSweep {
 
     private static function in_window(array $edges, int $since, int $until): bool {
         return (bool) array_filter($edges, static fn(int $edge): bool => $edge > $since && $edge <= $until);
-    }
-
-    /** The meta keys a resolved rule reads its boundaries from. */
-    private static function field_keys(array $canonical): array {
-        $keys = [];
-        foreach (['start', 'end'] as $side) {
-            if (in_array($canonical[$side]['source'], TermsFromDateWindowHandler::FIELD_SOURCES, true)) {
-                $keys[$canonical[$side]['field']] = $canonical[$side]['field'];
-            }
-        }
-        return array_values($keys);
     }
 
     /**
