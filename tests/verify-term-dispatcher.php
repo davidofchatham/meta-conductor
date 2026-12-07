@@ -32,7 +32,8 @@
  *      registry — not a dispatcher constant — is where the exceptions live.
  *   7. (Retired with UNCONVERTED_TYPES — no type owns its apply hooks.)
  *   8. Nothing listens on the retired `bws_taxonomy_manager_cleanup` sweep,
- *      which the date window left in FW-3.
+ *      which the date window left in FW-3. Its own sweep (`TemporalSweep`)
+ *      is registered by `TaxonomyManager` and only provokes (group 18).
  *   9. Each pass runs exactly its own types: `owns()` asks the descriptor's
  *      `pass()` (not `kind()`: the field copy is authored in the Auto-Set list
  *      and run by the format pass), the pass filters through it, no dispatcher
@@ -456,10 +457,10 @@ foreach ($handler_files as $type => $handler_file) {
     }
 }
 
-// --- 8. Nothing sweeps the date window yet ---------------------------------
+// --- 8. The retired sweep stays unregistered -------------------------------
 // FW-3 took the type off the shared daily `bws_taxonomy_manager_cleanup` event:
-// its expired-rule selection cannot express a phase change. Until the type gets
-// its own sweep, no listener may come back on the old hook.
+// its expired-rule selection cannot express a phase change. Group 18 holds the
+// type's own sweep.
 $manager_file = $root . '/includes/class-taxonomy-manager.php';
 if (!is_file($manager_file)) {
     $errors[] = 'includes/class-taxonomy-manager.php missing — cannot verify the retired sweep stays unregistered.';
@@ -1253,6 +1254,29 @@ if ($runtime_count > 0) {
         || strpos($init, 'runtime_hooks') < strpos($init, 'new TermDispatcher')) {
         $errors[] = 'TaxonomyManager::init_handlers() does not register the descriptors\' runtime_hooks() after the dispatchers — a handler registers nothing itself, so a declared read-time hook would never be attached (FW-51).';
     }
+}
+
+// --- 18. The temporal sweep only provokes (FW-3) ----------------------------
+// Like bulk apply (group 13): it names posts to the queue, so cron and a save
+// cannot disagree. An applier or a write here is a rule run outside the pass.
+$sweep_file = $root . '/includes/core/class-temporal-sweep.php';
+if (!is_file($sweep_file)) {
+    $errors[] = 'includes/core/class-temporal-sweep.php not found — the temporal rule has no sweep (FW-3).';
+} else {
+    $ssrc = $strip_comments((string) file_get_contents($sweep_file));
+    $run  = $method_body($ssrc, 'run');
+    if ($run === null || strpos($run, '->drain_post(') === false || strpos($run, '->drain()') === false) {
+        $errors[] = 'TemporalSweep::run() must pass each post with drain_post() and then drain() once (FW-3).';
+    }
+    foreach (array_merge(['::apply(', '->apply(', 'apply_to_data', 'run_pass(', 'wp_update_post', 'update_post_meta'], $write_primitives) as $effect) {
+        if (strpos($ssrc, $effect) !== false) {
+            $errors[] = sprintf('The temporal sweep reaches %s — it may only name posts to the queue (FW-3).', rtrim($effect, '('));
+        }
+    }
+}
+$init = $method_body($manager_src, 'init_handlers');
+if ($init === null || !preg_match('/TemporalSweep::HOOKS\b.*?add_action\(.*?TemporalSweep::run\(/s', $init)) {
+    $errors[] = 'TaxonomyManager::init_handlers() does not attach TemporalSweep::run() to its hooks — posts would never change phase without a save (FW-3).';
 }
 
 if ($errors) {

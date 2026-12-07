@@ -20,7 +20,11 @@
  *            ending today is On now all day; the same dates without the flag
  *            end at today's midnight.
  *   apply    The Apply page's batch reconciles existing posts the same way.
- *   unswept  The type is off the shared daily cron.
+ *   cron-*   The type's own sweep, with no save: an hourly rule's window opening
+ *            and closing is picked up, a daily rule's too, a run whose window
+ *            crosses no edge does nothing, and a post outside the filter is left
+ *            alone. Both hooks are scheduled; the old shared one has no
+ *            listener.
  *
  * Terms stand in for the phases: Featured = Upcoming, Inland = On now,
  * Archived = Past, West = Starting soon, East = Current. The filter is
@@ -35,7 +39,10 @@
  *   wp eval-file .../sweep-fw3-temporal.php fields
  *   wp eval-file .../sweep-fw3-temporal.php piecal
  *   wp eval-file .../sweep-fw3-temporal.php apply
- *   wp eval-file .../sweep-fw3-temporal.php unswept
+ *   wp eval-file .../sweep-fw3-temporal.php cron-open
+ *   wp eval-file .../sweep-fw3-temporal.php cron-close
+ *   wp eval-file .../sweep-fw3-temporal.php cron-daily
+ *   wp eval-file .../sweep-fw3-temporal.php cron-pending
  *   wp eval-file .../sweep-fw3-temporal.php restore
  *
  * @package Meta_Conductor
@@ -45,6 +52,7 @@ require_once __DIR__ . '/sweep-lib.php';
 
 use BWS\MetaConductor\Core\ExistingPostsApplier;
 use BWS\MetaConductor\Core\RuleChoice;
+use BWS\MetaConductor\Core\TemporalSweep;
 use BWS\MetaConductor\Core\TermDispatcher;
 use BWS\MetaConductor\RuleTypes\TermsFromDateWindowRules;
 use BWS\MetaConductor\Storage\OptionRuleStorage;
@@ -113,6 +121,26 @@ function mc3_rule( $from, $to, $timed = false ) {
 			$act( 'after', 'topic-archived' ),
 		),
 	);
+}
+
+/** Fire a tier's cron hook as if it last ran $ago seconds back. */
+function mc3_cron( $tier, $ago ) {
+	update_option( TemporalSweep::LAST_RUN . $tier, time() - $ago, false );
+	do_action( TemporalSweep::HOOKS[ $tier ] );
+}
+
+/**
+ * a (inside the filter) and b (outside it) holding $slug, a rule live, and no
+ * save since. No format rules: the sweep's pass would rename posts it reaches.
+ */
+function mc3_cron_stage( array $rule, $slug ) {
+	mc_write_ordered_rules( array(), OptionRuleStorage::KIND_FORMAT );
+	$a = mc_pid( 'item-solo-a' );
+	$b = mc_pid( 'item-solo-b' );
+	mc3_stage( $b, array( $slug ) );
+	mc3_stage( $a, array( 'topic-coastal', $slug ) );
+	mc3_author( array( $rule ) );
+	return array( $a, $b );
 }
 
 /** The item-piecal-* subjects' Pie Calendar meta back to the manifest's values. */
@@ -370,8 +398,49 @@ switch ( $step ) {
 		mc_assert( 'apply page: the post outside the filter is untouched', mc3_slugs( $b ), array( 'archived' ) );
 		break;
 
-	case 'unswept':
+	case 'cron-open':
 		mc_assert( 'nothing is hooked to the shared daily cleanup', has_action( 'bws_taxonomy_manager_cleanup' ), false );
+		mc_assert( 'hourly hook scheduled', false !== wp_next_scheduled( TemporalSweep::HOOKS['hourly'] ), true );
+		mc_assert( 'daily hook scheduled', false !== wp_next_scheduled( TemporalSweep::HOOKS['daily'] ), true );
+
+		// Opened ten minutes ago; the post still says Upcoming.
+		list( $a, $b ) = mc3_cron_stage( mc3_rule( '-10 minutes', '+30 minutes', true ), 'topic-featured' );
+		mc3_cron( 'hourly', 60 );
+		mc_assert( 'no edge since the last run: untouched', mc3_slugs( $a ), array( 'coastal', 'featured' ) );
+		mc3_cron( 'daily', 3600 );
+		mc_assert( 'an hourly rule is not in the daily tier', mc3_slugs( $a ), array( 'coastal', 'featured' ) );
+		mc3_cron( 'hourly', 3600 );
+		mc_assert( 'window opened: On now, no save', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		mc_assert( 'outside the filter: untouched', mc3_slugs( $b ), array( 'featured' ) );
+		mc_assert( 'last run stored', time() - (int) get_option( TemporalSweep::LAST_RUN . 'hourly' ) < 60, true );
+		break;
+
+	case 'cron-pending':
+		// No post_status gate, so a save would tag a pending post; the sweep must too.
+		list( $a ) = mc3_cron_stage( mc3_rule( '-10 minutes', '+30 minutes', true ), 'topic-featured' );
+		// Rules off for the status write, so only the sweep can retag it.
+		mc3_author( array() );
+		wp_update_post( array( 'ID' => $a, 'post_status' => 'pending' ) );
+		mc3_dispatcher()->drain();
+		mc3_author( array( mc3_rule( '-10 minutes', '+30 minutes', true ) ) );
+		mc3_cron( 'hourly', 3600 );
+		mc_assert( 'pending post: swept', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		wp_update_post( array( 'ID' => $a, 'post_status' => 'publish' ) );
+		break;
+
+	case 'cron-close':
+		list( $a, $b ) = mc3_cron_stage( mc3_rule( '-30 minutes', '-10 minutes', true ), 'topic-inland' );
+		mc3_cron( 'hourly', 900 );
+		mc_assert( 'window closed: Past, no save', mc3_slugs( $a ), array( 'archived', 'coastal' ) );
+		mc_assert( 'outside the filter: untouched', mc3_slugs( $b ), array( 'inland' ) );
+		break;
+
+	case 'cron-daily':
+		// Opened at today's midnight.
+		list( $a, $b ) = mc3_cron_stage( mc3_rule( 'now', '+2 days' ), 'topic-featured' );
+		mc3_cron( 'daily', DAY_IN_SECONDS );
+		mc_assert( 'daily sweep: date-only window opened, On now', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		mc_assert( 'outside the filter: untouched', mc3_slugs( $b ), array( 'featured' ) );
 		break;
 
 	case 'restore':
@@ -393,11 +462,14 @@ switch ( $step ) {
 		}
 		mc3_piecal_reset();
 		mc3_dispatcher()->drain();
+		foreach ( array_keys( TemporalSweep::HOOKS ) as $tier ) {
+			delete_option( TemporalSweep::LAST_RUN . $tier );
+		}
 		mc_restore( array( $a, $b ) );
 
 		WP_CLI::log( '[restore] rules rebuilt from manifest, subjects reset.' );
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | piecal | apply | unswept | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | piecal | apply | cron-open | cron-close | cron-daily | cron-pending | restore." );
 }

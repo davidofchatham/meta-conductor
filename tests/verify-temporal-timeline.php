@@ -523,6 +523,62 @@ foreach ($vectors['rows'] ?? [] as $v) {
     }
 }
 
+// --- Sweep: which tier a rule sits in, and the instants it flips at. ---------
+$tier = function (string $label, array $row, ?string $want) use (&$fail, &$total): void {
+    $total++;
+    $got = H::sweep_tier(H::canonical($row));
+    if ($got !== $want) {
+        $fail++;
+        echo "FAIL  $label: expected " . json_encode($want) . ', got ' . json_encode($got) . "\n";
+    }
+};
+$offset = static fn(int $amount, string $unit): array => [['slot' => 'about_to_start', 'term' => [UPCOMING], 'offset_amount' => $amount, 'offset_unit' => $unit]];
+$tier('tier: dates only', h18_row('2026-12-10', '', '2026-12-15', ''), 'daily');
+$tier('tier: a timed start', h18_row('2026-12-10', '19:00', '2026-12-15', ''), 'hourly');
+$tier('tier: a timed end', h18_row('2026-12-10', '', '2026-12-15', '17:00'), 'hourly');
+$tier('tier: any offset, even in days', h18_row('2026-12-10', '', '2026-12-15', '', $offset(2, 'days')), 'hourly');
+$tier('tier: derive by hours from a date', ['end_source' => 'none', 'missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'hours'] + h18_row('2026-12-10', '', '', ''), 'hourly');
+$tier('tier: derive by days from a date', ['end_source' => 'none', 'missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'days'] + h18_row('2026-12-10', '', '', ''), 'daily');
+$tier('tier: a field boundary is not swept', ['start_source' => 'meta', 'start_meta' => 'k'] + h18_row('', '', '2026-12-15', ''), null);
+$tier('tier: a preset is not swept', ['source_preset' => 'pie_calendar'] + h18_row('', '', '', ''), null);
+
+/** A row's edges as site-time strings, sorted. */
+$edges = function (string $label, array $row, array $want) use (&$fail, &$total, $tz): void {
+    $total++;
+    $got = array_map(
+        static fn(int $at): string => (new DateTimeImmutable('@' . $at))->setTimezone($tz)->format('Y-m-d H:i'),
+        H::edges(H::canonical($row), $tz)
+    );
+    sort($got);
+    if ($got !== $want) {
+        $fail++;
+        echo "FAIL  $label: expected " . json_encode($want) . ', got ' . json_encode($got) . "\n";
+    }
+};
+$edges('edges: opening and closing of whole days', h18_row('2026-12-10', '', '2026-12-15', ''), ['2026-12-10 00:00', '2026-12-16 00:00']);
+$edges('edges: timed boundaries and both offset directions', h18_row('2026-12-10', '19:00', '2026-12-10', '21:30', [
+    ['slot' => 'about_to_start', 'term' => [UPCOMING], 'offset_amount' => 30, 'offset_unit' => 'minutes'],
+    ['slot' => 'just_ended', 'term' => [PAST], 'offset_amount' => 2, 'offset_unit' => 'days'],
+]), ['2026-12-10 18:30', '2026-12-10 19:00', '2026-12-10 21:30', '2026-12-12 21:30']);
+$edges('edges: a per-post all-day key adds the whole-day instants', ['allday_field' => 'allday'] + h18_row('2026-12-10', '19:00', '2026-12-10', '21:30'), ['2026-12-10 00:00', '2026-12-10 19:00', '2026-12-10 21:30', '2026-12-11 00:00']);
+$edges('edges: an inert rule has none', h18_row('2026-12-15', '', '2026-12-10', ''), []);
+
+// The daily sweep's time: the next 00:05, across both daylight-saving changes.
+foreach ([
+    ['2026-12-07 00:04:00', '2026-12-07 00:05'],
+    ['2026-12-07 00:05:00', '2026-12-08 00:05'],
+    ['2026-03-07 12:00:00', '2026-03-08 00:05'],
+    ['2026-10-31 23:05:00', '2026-11-01 00:05'],
+] as [$now, $want]) {
+    $total++;
+    $at  = \BWS\MetaConductor\Core\TemporalSweep::next_daily(new DateTimeImmutable($now, $tz));
+    $got = (new DateTimeImmutable('@' . $at))->setTimezone($tz)->format('Y-m-d H:i');
+    if ($got !== $want) {
+        $fail++;
+        echo "FAIL  next daily run after $now: expected $want, got $got\n";
+    }
+}
+
 if ($fail) {
     echo "\n$fail of $total cases failed.\n";
     exit(1);

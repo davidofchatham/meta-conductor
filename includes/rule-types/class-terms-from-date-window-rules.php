@@ -416,7 +416,7 @@ final class TermsFromDateWindowRules extends RuleType {
                             'id'          => 'offset_amount',
                             'type'        => 'number',
                             'label'       => __('How long', 'meta-conductor'),
-                            'description' => __('Measured from the start or the end, never reaching across it. Posts are checked only when the rule runs on them, so a window shorter than the time between runs can be missed.', 'meta-conductor'),
+                            'description' => __('Measured from the start or the end, never reaching across it. A rule with one of these is swept hourly, so a window shorter than an hour can be missed unless the post is saved inside it.', 'meta-conductor'),
                             'default'     => 1,
                             'columns'     => 6,
                             'conditions'  => $offset_slot,

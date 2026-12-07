@@ -153,6 +153,9 @@ if (!function_exists('bws_meta_manager_init')) {
 	function bws_taxonomy_manager_deactivate() {
 		// Clear scheduled events
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
+		if (class_exists(\BWS\MetaConductor\Core\TemporalSweep::class)) {
+			\BWS\MetaConductor\Core\TemporalSweep::unschedule();
+		}
 		
 		// Clear any transients
 		delete_transient('bws_taxonomy_manager_activated');
@@ -183,6 +186,12 @@ if (!function_exists('bws_meta_manager_init')) {
 		
 		// Clear all scheduled events
 		wp_clear_scheduled_hook('bws_taxonomy_manager_cleanup');
+		if (class_exists(\BWS\MetaConductor\Core\TemporalSweep::class)) {
+			\BWS\MetaConductor\Core\TemporalSweep::unschedule();
+			foreach (array_keys(\BWS\MetaConductor\Core\TemporalSweep::HOOKS) as $tier) {
+				delete_option(\BWS\MetaConductor\Core\TemporalSweep::LAST_RUN . $tier);
+			}
+		}
 		
 		// Remove database tables if they exist
 		bws_meta_conductor_drop_unused_tables();
@@ -235,6 +244,13 @@ if (!function_exists('bws_meta_manager_init')) {
 		// one minor release after it ships (class, harness, flag option).
 		if (version_compare(PHP_VERSION, '8.1', '>=') && \BWS\MetaConductor\Storage\RelatedPostMergeMigration::run()) {
 			\BWS\MetaConductor\Storage\StorageFactory::get_instance()->clear_cache();
+		}
+
+		// FW-3: the temporal sweep's cron events. Every request rather than on
+		// activation or a version change: the autoloader is not loaded during the
+		// activation hook, and a reactivation changes no version.
+		if (version_compare(PHP_VERSION, '8.1', '>=')) {
+			\BWS\MetaConductor\Core\TemporalSweep::schedule();
 		}
 
 		if ($current_version !== META_CONDUCTOR_VERSION) {

@@ -63,10 +63,19 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /**
      * Pure applier: no hooks (#61). `TermDispatcher` owns the trigger union, so
      * registering one here would run this handler's rules twice — once out of
-     * authored order, once in it. No cron sweep names posts for this type: a
-     * post changes phase when a save, an ACF write or a bulk run reaches it.
+     * authored order, once in it. `Core\TemporalSweep` names posts on cron, for
+     * rules with no field boundary.
      */
     protected function init_hooks() {}
+
+    /**
+     * Whether the rule considers this post at all: post type, status and the
+     * taxonomy/term filter (FW-37). A field boundary narrows it further, in
+     * `read_boundaries()`.
+     */
+    public function in_gate(int $post_id, array $rule): bool {
+        return $this->should_process_post($post_id, $rule) && $this->post_matches_filter($post_id, $rule);
+    }
 
     /**
      * Reconcile ONE post to ONE rule's current phase.
@@ -87,7 +96,7 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      * Returns whether anything was written, so the bulk count is honest (#31).
      */
     public function apply_to_post(int $post_id, array $rule): bool {
-        if (!$this->should_process_post($post_id, $rule) || !$this->post_matches_filter($post_id, $rule)) {
+        if (!$this->in_gate($post_id, $rule)) {
             return false;
         }
         $canonical = self::canonical($rule);
@@ -368,6 +377,57 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
             'wanted' => array_values($wanted),
             'remove' => array_values(array_diff($space, $wanted)),
         ];
+    }
+
+    /**
+     * Which sweep a rule sits in: `daily` when it can only flip at midnight (no
+     * boundary carries a time and no action has an offset), else `hourly`. Null
+     * for a rule with a field boundary, which no sweep reads yet.
+     *
+     * @param array $rule `canonical()` output.
+     */
+    public static function sweep_tier(array $rule): ?string {
+        $timed = (bool) array_filter(array_column($rule['actions'], 'interval'));
+        foreach (['start', 'end'] as $side) {
+            if (in_array($rule[$side]['source'], self::FIELD_SOURCES, true)) {
+                return null;
+            }
+            $timed = $timed || ($rule[$side]['source'] === 'typed' && $rule[$side]['time'] !== '');
+        }
+        if ($timed) {
+            return 'hourly';
+        }
+        // A lone date with a derived other end flips mid-day under a shorter unit.
+        $derived = $rule['derive'] && in_array('none', [$rule['start']['source'], $rule['end']['source']], true);
+        return $derived && $rule['fallback']['unit'] !== 'days' ? 'hourly' : 'daily';
+    }
+
+    /**
+     * The instants at which a rule's answer can change: each end of its window,
+     * and each end shifted by each action's offset. A rule naming an all-day key
+     * has the whole-day instants too, since the flag is per post. Empty for an
+     * inert rule.
+     *
+     * @param array $rule `canonical()` output.
+     * @return int[] Unix timestamps.
+     */
+    public static function edges(array $rule, \DateTimeZone $tz): array {
+        $edges = [];
+        foreach ($rule['allday_key'] !== '' ? [false, true] : [false] as $allday) {
+            $range = self::range($rule, ['allday' => $allday], $tz);
+            if (!$range) {
+                continue;
+            }
+            [$start, $end] = $range;
+            $instants = $range;
+            foreach (array_filter(array_column($rule['actions'], 'interval')) as $interval) {
+                $instants[] = self::shift($interval['boundary'] === 'start' ? $start : $end, $interval['sign'], $interval);
+            }
+            foreach ($instants as $instant) {
+                $edges[$instant->getTimestamp()] = $instant->getTimestamp();
+            }
+        }
+        return array_values($edges);
     }
 
     /**
