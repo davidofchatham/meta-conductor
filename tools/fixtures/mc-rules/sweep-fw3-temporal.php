@@ -25,6 +25,12 @@
  *            crosses no edge does nothing, and a post outside the filter is left
  *            alone. Both hooks are scheduled; the old shared one has no
  *            listener.
+ *   cron-acf     Two ACF date-time fields (the query path): a window that
+ *            opened is picked up with no save, a post with no edge since the
+ *            last run is left alone.
+ *   cron-piecal  The Pie Calendar preset (the scan path), the same.
+ *   cron-cap     With the cap at 1, each run passes one post and the next run
+ *            continues from the cursor.
  *
  * Terms stand in for the phases: Featured = Upcoming, Inland = On now,
  * Archived = Past, West = Starting soon, East = Current. The filter is
@@ -43,6 +49,9 @@
  *   wp eval-file .../sweep-fw3-temporal.php cron-close
  *   wp eval-file .../sweep-fw3-temporal.php cron-daily
  *   wp eval-file .../sweep-fw3-temporal.php cron-pending
+ *   wp eval-file .../sweep-fw3-temporal.php cron-acf
+ *   wp eval-file .../sweep-fw3-temporal.php cron-piecal
+ *   wp eval-file .../sweep-fw3-temporal.php cron-cap
  *   wp eval-file .../sweep-fw3-temporal.php restore
  *
  * @package Meta_Conductor
@@ -153,6 +162,31 @@ function mc3_piecal_reset() {
 			update_post_meta( mc_pid( $slug ), $key, $value );
 		}
 	}
+}
+
+/**
+ * Subjects holding $slug with NO rule live, then `$meta` written per subject and
+ * $rule authored: no save sees the rule, so only a sweep can retag.
+ */
+function mc3_field_stage( array $rule, array $meta, $slug ) {
+	mc_write_ordered_rules( array(), OptionRuleStorage::KIND_FORMAT );
+	foreach ( array_keys( $meta ) as $id ) {
+		mc3_stage( $id, array( 'topic-coastal', $slug ) );
+	}
+	mc3_author( array() );
+	foreach ( $meta as $id => $fields ) {
+		foreach ( $fields as $key => $value ) {
+			update_post_meta( $id, $key, $value );
+		}
+	}
+	mc3_dispatcher()->drain();
+	delete_option( TemporalSweep::CURSOR . 'hourly' );
+	mc3_author( array( $rule ) );
+}
+
+/** The cached format of the one probed rule. */
+function mc3_format() {
+	return array_values( (array) get_option( TemporalSweep::FORMATS, array() ) );
 }
 
 // ---------------------------------------------------------------------------
@@ -443,6 +477,156 @@ switch ( $step ) {
 		mc_assert( 'outside the filter: untouched', mc3_slugs( $b ), array( 'featured' ) );
 		break;
 
+	case 'cron-acf':
+		$a    = mc_pid( 'item-solo-a' );
+		$b    = mc_pid( 'item-solo-b' );
+		$at   = static function ( $offset ) {
+			return current_datetime()->modify( $offset )->format( 'Y-m-d H:i:s' );
+		};
+		// The ACF fixture has no date-time picker; a local field stands in.
+		acf_add_local_field( array( 'key' => 'field_mc3_from', 'name' => 'mc3_from', 'type' => 'date_time_picker', 'parent' => 'group_mc3' ) );
+		acf_add_local_field( array( 'key' => 'field_mc3_to', 'name' => 'mc3_to', 'type' => 'date_time_picker', 'parent' => 'group_mc3' ) );
+		$rule = array_merge(
+			mc3_rule( 'now', 'now' ),
+			array(
+				'start_source'    => 'acf',
+				'start_acf_field' => 'mc_item:mc3_from:field_mc3_from',
+				'start_date'      => '',
+				'end_source'      => 'acf',
+				'end_acf_field'   => 'mc_item:mc3_to:field_mc3_to',
+				'end_date'        => '',
+			)
+		);
+		// a opened ten minutes ago; b opened a week ago, so no edge of its own is new.
+		mc3_field_stage(
+			$rule,
+			array(
+				$a => array( 'mc3_from' => $at( '-10 minutes' ), 'mc3_to' => $at( '+1 day' ) ),
+				$b => array( 'mc3_from' => $at( '-7 days' ), 'mc3_to' => $at( '+7 days' ) ),
+			),
+			'topic-featured'
+		);
+		mc3_cron( 'hourly', 3600 );
+		mc_assert( 'probed as castable: the query path', mc3_format(), array( 'datetime' ) );
+		mc_assert( 'ACF window opened: On now, no save', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		mc_assert( 'no edge of its own since the last run: untouched', mc3_slugs( $b ), array( 'coastal', 'featured' ) );
+		// The probe is cached as castable; a timestamp under the same key must
+		// still be read.
+		update_post_meta( $b, 'mc3_from', (string) ( time() - 600 ) );
+		mc3_cron( 'hourly', 3600 );
+		mc_assert( 'an uncastable value on the query path is still read', mc3_slugs( $b ), array( 'coastal', 'inland' ) );
+		mc3_author( array( $rule ) );
+		mc_assert( 'a settings save drops the probed format', mc3_format(), array() );
+		foreach ( array( $a, $b ) as $id ) {
+			delete_post_meta( $id, 'mc3_from' );
+			delete_post_meta( $id, 'mc3_to' );
+		}
+		break;
+
+	case 'cron-piecal':
+		$a    = mc_pid( 'item-piecal-timed' );
+		$b    = mc_pid( 'item-piecal-allday' );
+		$at   = static function ( $offset ) {
+			return current_datetime()->modify( $offset )->format( 'Y-m-d\TH:i' );
+		};
+		$rule = array_merge(
+			mc3_rule( 'now', 'now' ),
+			array( 'source_preset' => 'pie_calendar', 'start_date' => '', 'end_date' => '' )
+		);
+		mc3_piecal_reset();
+		mc3_field_stage(
+			$rule,
+			array(
+				$a => array( '_piecal_start_date' => $at( '-10 minutes' ), '_piecal_end_date' => $at( '+1 day' ) ),
+				// All-day in 2020, as seeded: no new edge.
+				$b => array(),
+			),
+			'topic-featured'
+		);
+		mc3_stage( $b, array( 'topic-coastal', 'topic-featured' ) );
+		mc3_author( array( $rule ) );
+		mc3_cron( 'hourly', 3600 );
+		mc_assert( 'probed as T-separated: the scan path', mc3_format(), array( 'datetime_t' ) );
+		mc_assert( 'Pie Calendar event started: On now, no save', mc3_slugs( $a ), array( 'coastal', 'inland' ) );
+		mc_assert( 'no edge of its own since the last run: untouched', mc3_slugs( $b ), array( 'coastal', 'featured' ) );
+		mc3_piecal_reset();
+		break;
+
+	case 'cron-cap':
+		$first  = mc_pid( 'item-solo-a' );
+		$second = mc_pid( 'item-solo-b' );
+		$rule   = mc3_rule( '-10 minutes', '+30 minutes', true );
+		add_filter( TemporalSweep::CAP_FILTER, static function () {
+			return 1;
+		} );
+		mc3_field_stage( $rule, array( $first => array(), $second => array() ), 'topic-featured' );
+		// Seeded items inside the filter are in the gate too, read here on its own.
+		$gate = array_map( 'intval', get_posts( array(
+			'post_type'   => 'mc_item',
+			'post_status' => 'any',
+			'numberposts' => -1,
+			'fields'      => 'ids',
+			'tax_query'   => array( array( 'taxonomy' => 'mc_topic', 'terms' => mc_tid( 'topic-coastal' ), 'include_children' => false ) ),
+		) ) );
+		sort( $gate );
+		$slugs = static function () use ( $first, $second ) {
+			return implode( ',', mc3_slugs( $first ) ) . ' | ' . implode( ',', mc3_slugs( $second ) );
+		};
+
+		// Start the cursor just short of the two subjects.
+		$until = time();
+		update_option( TemporalSweep::CURSOR . 'hourly', array( 'since' => $until - 3600, 'until' => $until, 'after' => $first - 1 ), false );
+		do_action( TemporalSweep::HOOKS['hourly'] );
+		mc_assert( 'run 1: the first post only', $slugs(), 'coastal,inland | coastal,featured' );
+
+		// Put the first post back, so a repeat would show.
+		mc3_author( array() );
+		wp_set_object_terms( $first, array( mc_tid( 'topic-coastal' ), mc_tid( 'topic-featured' ) ), 'mc_topic' );
+		mc3_dispatcher()->drain();
+		mc3_author( array( $rule ) );
+		do_action( TemporalSweep::HOOKS['hourly'] );
+		mc_assert( 'run 2: continues with the second, the first not repeated', $slugs(), 'coastal,featured | coastal,inland' );
+
+		// A whole window: each run's cursor stops between the post it passed and
+		// the next gate post, so none is skipped or repeated.
+		delete_option( TemporalSweep::CURSOR . 'hourly' );
+		$since = time() - 3600;
+		update_option( TemporalSweep::LAST_RUN . 'hourly', $since, false );
+		$passed = array();
+		$window = null;
+		for ( $run = 1; $run <= count( $gate ); $run++ ) {
+			do_action( TemporalSweep::HOOKS['hourly'] );
+			$cursor = get_option( TemporalSweep::CURSOR . 'hourly' );
+			if ( ! $cursor ) {
+				break;
+			}
+			$passed[] = $cursor['after'];
+			$window   = $cursor['until'];
+			mc_assert( "run {$run}: the last run is not advanced", (int) get_option( TemporalSweep::LAST_RUN . 'hourly' ), $since );
+		}
+		$between = 0;
+		foreach ( $passed as $i => $after ) {
+			$between += (int) ( $after >= $gate[ $i ] && $after < $gate[ $i + 1 ] );
+		}
+		mc_assert( 'one gate post per run, in order', $between, count( $gate ) - 1 );
+		mc_assert( 'finished in as many runs as the gate holds', $run, count( $gate ) );
+		mc_assert( 'then the last run is the window\'s end', (int) get_option( TemporalSweep::LAST_RUN . 'hourly' ), $window );
+
+		// A gate with no post: a cap of 1 reads ten posts, then leaves a cursor.
+		$none                 = $rule;
+		$none['filter_terms'] = array( mc_tid( 'topic-east' ) );
+		mc3_author( array( $none ) );
+		$items = array_map( 'intval', get_posts( array( 'post_type' => 'mc_item', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ) ) );
+		sort( $items );
+		mc_assert( 'more items than one run reads', count( $items ) > 10 && count( $items ) <= 20, true );
+		update_option( TemporalSweep::LAST_RUN . 'hourly', time() - 3600, false );
+		do_action( TemporalSweep::HOOKS['hourly'] );
+		$cursor = get_option( TemporalSweep::CURSOR . 'hourly' );
+		mc_assert( 'the read limit stops the run', $cursor['after'] ?? null, $items[9] );
+		do_action( TemporalSweep::HOOKS['hourly'] );
+		mc_assert( 'the next run reads the rest', get_option( TemporalSweep::CURSOR . 'hourly' ), false );
+		break;
+
 	case 'restore':
 		$a = mc_pid( 'item-solo-a' );
 		$b = mc_pid( 'item-solo-b' );
@@ -462,14 +646,19 @@ switch ( $step ) {
 		}
 		mc3_piecal_reset();
 		mc3_dispatcher()->drain();
+		// The cron steps sweep every Coastal item; Gamma is seeded with it alone.
+		wp_set_object_terms( mc_pid( 'item-gamma' ), array( mc_tid( 'topic-coastal' ) ), 'mc_topic' );
+		mc3_dispatcher()->drain();
 		foreach ( array_keys( TemporalSweep::HOOKS ) as $tier ) {
 			delete_option( TemporalSweep::LAST_RUN . $tier );
+			delete_option( TemporalSweep::CURSOR . $tier );
 		}
+		delete_option( TemporalSweep::FORMATS );
 		mc_restore( array( $a, $b ) );
 
 		WP_CLI::log( '[restore] rules rebuilt from manifest, subjects reset.' );
 		break;
 
 	default:
-		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | piecal | apply | cron-open | cron-close | cron-daily | cron-pending | restore." );
+		WP_CLI::error( "Unknown step '{$step}' — use phases | times | lone | offsets | mutual | fields | piecal | apply | cron-open | cron-close | cron-daily | cron-pending | cron-acf | cron-piecal | cron-cap | restore." );
 }

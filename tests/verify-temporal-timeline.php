@@ -539,8 +539,61 @@ $tier('tier: a timed end', h18_row('2026-12-10', '', '2026-12-15', '17:00'), 'ho
 $tier('tier: any offset, even in days', h18_row('2026-12-10', '', '2026-12-15', '', $offset(2, 'days')), 'hourly');
 $tier('tier: derive by hours from a date', ['end_source' => 'none', 'missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'hours'] + h18_row('2026-12-10', '', '', ''), 'hourly');
 $tier('tier: derive by days from a date', ['end_source' => 'none', 'missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'days'] + h18_row('2026-12-10', '', '', ''), 'daily');
-$tier('tier: a field boundary is not swept', ['start_source' => 'meta', 'start_meta' => 'k'] + h18_row('', '', '2026-12-15', ''), null);
-$tier('tier: a preset is not swept', ['source_preset' => 'pie_calendar'] + h18_row('', '', '', ''), null);
+// A plain meta key declares no type, so a post may hold a time under it.
+$tier('tier: a meta boundary', ['start_source' => 'meta', 'start_meta' => 'k'] + h18_row('', '', '2026-12-15', ''), 'hourly');
+$tier('tier: a date-time preset', ['source_preset' => 'pie_calendar'] + h18_row('', '', '', ''), 'hourly');
+// ACF types as `resolve_fields()` reads them.
+$typed_tier = function (string $label, array $row, string $type, string $want) use (&$fail, &$total): void {
+    $total++;
+    $rule = H::canonical($row);
+    foreach (['start', 'end'] as $side) {
+        if ($rule[$side]['source'] === 'acf') {
+            $rule[$side]['type'] = $type;
+        }
+    }
+    $got = H::sweep_tier($rule);
+    if ($got !== $want) {
+        $fail++;
+        echo "FAIL  $label: expected $want, got $got\n";
+    }
+};
+$acf_dates = ['start_source' => 'acf', 'end_source' => 'acf'] + h18_row('', '', '', '');
+$typed_tier('tier: two ACF date fields', $acf_dates, 'date', 'daily');
+$typed_tier('tier: two ACF date-time fields', $acf_dates, 'datetime', 'hourly');
+$typed_tier('tier: derive by hours where a post may lack a date field', ['missing_boundary' => 'derive', 'fallback_amount' => 3, 'fallback_unit' => 'hours'] + $acf_dates, 'date', 'hourly');
+
+// A post's own edges, from its field values.
+$total++;
+$got = array_map(
+    static fn(int $at): string => (new DateTimeImmutable('@' . $at))->setTimezone($tz)->format('Y-m-d H:i'),
+    H::edges(H::canonical($pie_row), $tz, $block + ['allday' => ''])
+);
+sort($got);
+if ($got !== ['2026-12-10 19:00', '2026-12-10 21:30']) {
+    $fail++;
+    echo 'FAIL  edges of a post: ' . json_encode($got) . "\n";
+}
+
+// The boundary format probe.
+foreach ([
+    'datetime'   => [['2026-06-15 14:30:00', '2026-06-16 09:00'], 'datetime', true],
+    'date'       => [['2026-06-15', '2026-06-16'], 'date', true],
+    'Ymd'        => [['20260615'], 'ymd', false],
+    'timestamp'  => [['1781530200', 1781530200], 'timestamp', false],
+    'T-separated' => [['2026-06-15T14:30', '2026-06-15T14:30:00'], 'datetime_t', false],
+    'mixed'      => [['2026-06-15', '2026-06-15 14:30:00'], 'mixed', false],
+    'opaque'     => [['next Tuesday'], 'opaque', false],
+    'zoned'      => [['2026-06-15 14:30:00+02:00'], 'opaque', false],
+    'empties are not a format' => [['', null, '2026-06-15', []], 'date', true],
+    'nothing to read' => [['', null], null, false],
+] as $label => [$values, $want, $queries]) {
+    $total++;
+    $got = \BWS\MetaConductor\Core\TemporalSweep::boundary_format($values);
+    if ($got !== $want || in_array($got, \BWS\MetaConductor\Core\TemporalSweep::CASTABLE, true) !== $queries) {
+        $fail++;
+        echo "FAIL  probe, $label: expected " . json_encode($want) . ', got ' . json_encode($got) . "\n";
+    }
+}
 
 /** A row's edges as site-time strings, sorted. */
 $edges = function (string $label, array $row, array $want) use (&$fail, &$total, $tz): void {

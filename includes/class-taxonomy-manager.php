@@ -12,6 +12,7 @@ use BWS\MetaConductor\Core\AcfWriteQueue;
 use BWS\MetaConductor\Core\TermDispatcher;
 use BWS\MetaConductor\Core\FormatDispatcher;
 use BWS\MetaConductor\Core\TemporalSweep;
+use BWS\MetaConductor\Storage\OptionRuleStorage;
 
 // Prevent direct access
 if (!defined('ABSPATH')) {
@@ -163,6 +164,8 @@ class TaxonomyManager {
         foreach (TemporalSweep::HOOKS as $tier => $hook) {
             add_action($hook, fn() => TemporalSweep::run($tier, $this->handlers['terms_from_date_window']));
         }
+        // `pre_update_option_*`, so an unchanged re-save re-probes too.
+        add_filter('pre_update_option_' . OptionRuleStorage::OPTION_NAME, [TemporalSweep::class, 'forget_formats']);
 
         // AC-agnostic ACF write queue (#42). Watches ACF's own write filter, so
         // EVERY write that bypasses the save_post family — AC v7 inline/bulk,

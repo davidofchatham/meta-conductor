@@ -190,7 +190,9 @@ if (!function_exists('bws_meta_manager_init')) {
 		foreach (array('hourly', 'daily') as $tier) {
 			wp_clear_scheduled_hook('meta_conductor_temporal_sweep_' . $tier);
 			delete_option('bws_mc_temporal_last_run_' . $tier);
+			delete_option('bws_mc_temporal_cursor_' . $tier);
 		}
+		delete_option('bws_mc_temporal_formats');
 		
 		// Remove database tables if they exist
 		bws_meta_conductor_drop_unused_tables();

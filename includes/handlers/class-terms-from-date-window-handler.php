@@ -63,8 +63,7 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
     /**
      * Pure applier: no hooks (#61). `TermDispatcher` owns the trigger union, so
      * registering one here would run this handler's rules twice — once out of
-     * authored order, once in it. `Core\TemporalSweep` names posts on cron, for
-     * rules with no field boundary.
+     * authored order, once in it. `Core\TemporalSweep` names posts on cron.
      */
     protected function init_hooks() {}
 
@@ -144,36 +143,26 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
      *
      * A rule with field boundaries considers only posts holding at least one of
      * their keys; one key is enough, so the missing-boundary policy can cover
-     * the other. Null when the post is outside that gate, or when a boundary
-     * names no key or an ACF field that does not resolve (ACF off, field
-     * deleted, or no longer a date type): half a rule must not retag posts
-     * from the other half. A preset's event flag also joins the gate: a post
-     * without a truthy value under it is outside.
+     * the other. Null when the post is outside that gate, or when
+     * `resolve_fields()` fails. A preset's event flag also joins the gate: a
+     * post without a truthy value under it is outside.
      *
      * @param array $rule `canonical()` output.
      * @return array<string,mixed>|null Each side as `{value, type}`, keyed by
      *         side; a side whose key the post lacks has no entry. `allday`
      *         holds the raw all-day flag when the rule names one.
      */
-    private function read_boundaries(int $post_id, array $rule): ?array {
+    public function read_boundaries(int $post_id, array $rule): ?array {
+        $rule = self::resolve_fields($rule);
+        if ($rule === null) {
+            return null;
+        }
         $values = [];
         $field_sides = 0;
         foreach (['start', 'end'] as $side) {
-            ['source' => $source, 'field' => $name, 'field_key' => $key] = $rule[$side];
+            ['source' => $source, 'field' => $name, 'type' => $type] = $rule[$side];
             if (!in_array($source, self::FIELD_SOURCES, true)) {
                 continue;
-            }
-            $type = null;
-            if ($source === 'acf') {
-                $field = $key !== '' && function_exists('acf_get_field') ? acf_get_field($key) : false;
-                $type = is_array($field) ? (self::ACF_TYPES[$field['type'] ?? ''] ?? null) : null;
-                if ($type === null) {
-                    return null;
-                }
-                $name = (string) ($field['name'] ?? '');
-            }
-            if ($name === '') {
-                return null;
             }
             $field_sides++;
             if (metadata_exists('post', $post_id, $name)) {
@@ -188,6 +177,37 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
             $values['allday'] = get_post_meta($post_id, $rule['allday_key'], true);
         }
         return $values;
+    }
+
+    /**
+     * A canonical rule with each ACF boundary's meta key and declared type read
+     * from ACF. Null when a field boundary names no key or an ACF field that
+     * does not resolve (ACF off, field deleted, or no longer a date type): half
+     * a rule must not retag posts from the other half.
+     *
+     * @param array $rule `canonical()` output.
+     */
+    public static function resolve_fields(array $rule): ?array {
+        foreach (['start', 'end'] as $side) {
+            ['source' => $source, 'field' => $name, 'field_key' => $key] = $rule[$side];
+            if (!in_array($source, self::FIELD_SOURCES, true)) {
+                continue;
+            }
+            if ($source === 'acf') {
+                $field = $key !== '' && function_exists('acf_get_field') ? acf_get_field($key) : false;
+                $type = is_array($field) ? (self::ACF_TYPES[$field['type'] ?? ''] ?? null) : null;
+                if ($type === null) {
+                    return null;
+                }
+                $name = (string) ($field['name'] ?? '');
+                $rule[$side]['type'] = $type;
+            }
+            if ($name === '') {
+                return null;
+            }
+            $rule[$side]['field'] = $name;
+        }
+        return $rule;
     }
 
     /**
@@ -381,40 +401,50 @@ class TermsFromDateWindowHandler extends UnifiedHandlerBase {
 
     /**
      * Which sweep a rule sits in: `daily` when it can only flip at midnight (no
-     * boundary carries a time and no action has an offset), else `hourly`. Null
-     * for a rule with a field boundary, which no sweep reads yet.
+     * boundary can carry a time and no action has an offset), else `hourly`. A
+     * field boundary can carry a time unless it is declared a date, so a plain
+     * meta key is hourly: any one post may hold a time under it.
      *
-     * @param array $rule `canonical()` output.
+     * @param array $rule `resolve_fields()` output.
      */
-    public static function sweep_tier(array $rule): ?string {
+    public static function sweep_tier(array $rule): string {
         $timed = (bool) array_filter(array_column($rule['actions'], 'interval'));
+        $lone = false;
         foreach (['start', 'end'] as $side) {
-            if (in_array($rule[$side]['source'], self::FIELD_SOURCES, true)) {
-                return null;
+            $source = $rule[$side]['source'];
+            if (in_array($source, self::FIELD_SOURCES, true)) {
+                $timed = $timed || $rule[$side]['type'] !== 'date';
+                $lone = true; // A post may lack this value.
+            } elseif ($source === 'typed') {
+                $timed = $timed || $rule[$side]['time'] !== '';
+            } else {
+                $lone = true;
             }
-            $timed = $timed || ($rule[$side]['source'] === 'typed' && $rule[$side]['time'] !== '');
         }
         if ($timed) {
             return 'hourly';
         }
         // A lone date with a derived other end flips mid-day under a shorter unit.
-        $derived = $rule['derive'] && in_array('none', [$rule['start']['source'], $rule['end']['source']], true);
-        return $derived && $rule['fallback']['unit'] !== 'days' ? 'hourly' : 'daily';
+        return $rule['derive'] && $lone && $rule['fallback']['unit'] !== 'days' ? 'hourly' : 'daily';
     }
 
     /**
      * The instants at which a rule's answer can change: each end of its window,
-     * and each end shifted by each action's offset. A rule naming an all-day key
-     * has the whole-day instants too, since the flag is per post. Empty for an
-     * inert rule.
+     * and each end shifted by each action's offset. With no post, a rule naming
+     * an all-day key has the whole-day instants too, since the flag is per post.
+     * Empty for an inert rule or an undated post.
      *
-     * @param array $rule `canonical()` output.
+     * @param array      $rule   `canonical()` output.
+     * @param array|null $values One post's `read_boundaries()`; null for the
+     *                           typed boundaries alone.
      * @return int[] Unix timestamps.
      */
-    public static function edges(array $rule, \DateTimeZone $tz): array {
+    public static function edges(array $rule, \DateTimeZone $tz, ?array $values = null): array {
         $edges = [];
-        foreach ($rule['allday_key'] !== '' ? [false, true] : [false] as $allday) {
-            $range = self::range($rule, ['allday' => $allday], $tz);
+        $variants = $values !== null ? [$values]
+            : ($rule['allday_key'] !== '' ? [['allday' => false], ['allday' => true]] : [[]]);
+        foreach ($variants as $variant) {
+            $range = self::range($rule, $variant, $tz);
             if (!$range) {
                 continue;
             }
