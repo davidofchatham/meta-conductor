@@ -338,8 +338,9 @@ this section.
 `acf/update_value` (→ sever capture) but neither `save_post` NOR
 `acf/save_post`, and before #63 the sever was captured and then never drained,
 so the dependent kept a term whose source was gone. The capture now hands its
-entities to the dispatcher at drain start and `AcfWriteQueue`'s shutdown flush
-marks the post, so the bare write reconciles on its own (§63d/e). The
+entities to the dispatcher at drain start and the dispatcher's
+`acf/update_value` trigger marks the post (FW-42 folded the ACF write queue
+in), so the bare write reconciles on its own (§63d/e). The
 `do_action('acf/save_post', $holder_id)` flush in the §4 evals is no longer
 load-bearing; it is left in place because it is also what a real form save
 does.
@@ -720,8 +721,8 @@ followed by a `drain()` — since #64 the apply is not synchronous with the trig
 **⚠️ RESTORE GOTCHA, WIDENED BY #64.** It used to be "this handler only, and
 only when a post is saved". The format pass now runs for **every entity the
 drain reaches**, and the drain reaches far more than saves — a propagation
-fan-out's children, a captured sever's dependent, anything the ACF write queue
-flushed. Observed on this fixture: `sweep-63-acf-reference.php restore` writes
+fan-out's children, a captured sever's dependent, anything a bare ACF write
+marked. Observed on this fixture: `sweep-63-acf-reference.php restore` writes
 the holder's relationship field, which marks `item-alpha` dirty, which gives it
 a format pass, which applies the manifest's `{default_slug}-{date_year:...}`
 rule and renames it to `mc-item-alpha-2030`. Nothing about that is a bug — it is

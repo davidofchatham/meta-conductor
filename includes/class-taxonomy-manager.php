@@ -8,7 +8,6 @@
 namespace BWS\MetaConductor;
 
 use BWS\MetaConductor\RuleTypes\Registry;
-use BWS\MetaConductor\Core\AcfWriteQueue;
 use BWS\MetaConductor\Core\TermDispatcher;
 use BWS\MetaConductor\Core\FormatDispatcher;
 use BWS\MetaConductor\Core\TemporalSweep;
@@ -29,13 +28,6 @@ class TaxonomyManager {
      * Handler instances
      */
     private $handlers = array();
-
-    /**
-     * ACF write queue — AC-agnostic reapply trigger (#42).
-     *
-     * @var AcfWriteQueue|null
-     */
-    private $acf_write_queue = null;
 
     /**
      * Term dispatcher — sole entry point to term-rule execution (#60).
@@ -62,26 +54,13 @@ class TaxonomyManager {
     }
 
     /**
-     * Get the ACF write queue (#42).
-     *
-     * Exposed so a behavior sweep can drive flush_post() directly — the Admin
-     * Columns entry point is otherwise only reachable from an admin request
-     * with AC Pro loaded, which WP-CLI cannot produce (AC returns early on
-     * !is_admin()).
-     *
-     * @return AcfWriteQueue|null
-     */
-    public function get_acf_write_queue() {
-        return $this->acf_write_queue;
-    }
-
-    /**
      * Get the term dispatcher (#60).
      *
-     * Exposed for the same reason as get_acf_write_queue(): a behaviour sweep
-     * needs to provoke a pass directly (`run_pass`/`drain_post`) rather than
-     * wait for the shutdown drain, which WP-CLI reaches only at the very end of
-     * a run.
+     * Exposed so a behaviour sweep can provoke a pass directly
+     * (`run_pass`/`drain_post`) rather than wait for the shutdown drain, which
+     * WP-CLI reaches only at the very end of a run. It is also how a sweep
+     * drives the Admin Columns path, which is otherwise reachable only from an
+     * admin request with AC Pro loaded (AC returns early on !is_admin()).
      *
      * @return TermDispatcher|null
      */
@@ -128,9 +107,8 @@ class TaxonomyManager {
         }
 
         // The two dispatchers (#60, #64) — the sole entry points to rule
-        // execution. Built BEFORE the ACF write queue because the queue marks
-        // entities dirty on the term one: a bare update_field() fires none of
-        // its triggers, so the queue is how that write reaches a pass.
+        // execution. The term one also owns the ACF write trigger, which is
+        // how a bare update_field() reaches a pass (#42, FW-42).
         //
         // CONSTRUCTION ORDER NOW CARRIES NO EXECUTION MEANING AT ALL, which is
         // the point. Two dependencies used to live in the handler array above
@@ -165,14 +143,6 @@ class TaxonomyManager {
             add_action($hook . TemporalSweep::MORE, $run);
         }
 
-        // AC-agnostic ACF write queue (#42). Watches ACF's own write filter, so
-        // EVERY write that bypasses the save_post family — AC v7 inline/bulk,
-        // bare update_field(), REST — reapplies the handlers afterwards. This
-        // generalises the #37 AC-only fallback below, which now just asks the
-        // queue to flush one post immediately.
-        $this->acf_write_queue = new AcfWriteQueue($this->term_dispatcher);
-        $this->acf_write_queue->register();
-
         // Admin Columns v7 immediate flush (#37). Gate on the ACP_VERSION
         // constant (defined iff AC Pro active, any v7.x) — NOT a class_exists
         // on ACP\Plugin, which does NOT exist in v7 (B3/§V5). The
@@ -193,12 +163,13 @@ class TaxonomyManager {
      * family (related-post-terms, related, level-restriction, propagation,
      * title-slug) silently fails to reapply after such an edit. (SPEC §V1/§V6)
      *
-     * The apply itself is now AcfWriteQueue's job — the update_field() call has
-     * ALREADY enqueued this post, and the shutdown flush would apply it anyway.
-     * This hook exists only to make the apply happen EARLIER: AC builds its
-     * inline-edit AJAX response before shutdown, so without it the column would
-     * render pre-sync terms and the editor would see a stale value. flush_post
-     * removes the post from the pending set, so there is no double apply.
+     * The update_field() call has ALREADY marked this post dirty through the
+     * dispatcher's acf/update_value trigger, and the shutdown drain would pass
+     * it anyway. This hook exists only to make the pass happen EARLIER: AC
+     * builds its inline-edit AJAX response before shutdown, so without it the
+     * column would render pre-pass terms. drain_post() drops the post from the
+     * queue, so there is no second pass, and its pass_enabled() gate honors
+     * the off switch.
      *
      * The native taxonomy-column path is already covered — AC v7 writes native
      * terms via wp_set_object_terms, which fires set_object_terms → the handlers'
@@ -220,7 +191,7 @@ class TaxonomyManager {
                 return;
             }
 
-            $this->acf_write_queue->flush_post($post_id);
+            $this->term_dispatcher->drain_post($post_id);
         }, 20, 4);
     }
     

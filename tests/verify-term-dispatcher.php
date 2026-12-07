@@ -10,15 +10,15 @@
  * order around it; a stray `private $processing` just silences the author's own
  * chain after its first write. All three look like working code. So they are
  * guarded by source inspection, the same way and for the same reason as
- * tests/verify-acf-write-queue.php (H8) and tests/verify-acp-gate.php (H6).
+ * tests/verify-acp-gate.php (H6).
  *
  * Guarded:
- *   1. The dispatcher exists, owns the trigger union, and drains at shutdown
- *      AFTER AcfWriteQueue::flush — which marks posts dirty as it flushes, so
- *      draining first would leave them queued with nothing left to drain them.
- *      It also drains on the save path, without which an editor save renders
- *      pre-pass terms until reload, and it gates the pass on the established
- *      "do not recompute" switch rather than on the triggers.
+ *   1. The dispatcher exists, owns the trigger union (the ACF write trigger
+ *      included, which absorbed H8's guards when FW-42 folded the ACF write
+ *      queue in) and drains at shutdown. It also drains on the save path,
+ *      without which an editor save renders pre-pass terms until reload, and
+ *      it gates the pass on the established "do not recompute" switch rather
+ *      than on the triggers.
  *   2. Every trigger is MARK-ONLY. A trigger that executed would make the pass
  *      count one-per-trigger, and one editor save fires six-ish of them.
  *   3. The pass lock is keyed (entity, effect kind) and released in `finally`.
@@ -148,31 +148,42 @@ foreach ($triggers as $hook) {
     }
 }
 
-if (!preg_match('/const\s+DRAIN_PRIORITY\s*=\s*(\d+)\s*;/', $src, $m)) {
-    $errors[] = 'DRAIN_PRIORITY constant not found — the shutdown drain priority must be a named constant.';
-} else {
-    $drain_priority = (int) $m[1];
+if (!preg_match('/add_action\(\s*[\'"]shutdown[\'"]\s*,\s*\[\s*\$this\s*,\s*[\'"]drain[\'"]\s*\]\s*,\s*self::DRAIN_PRIORITY/', $src)) {
+    $errors[] = 'drain() is not registered on shutdown at self::DRAIN_PRIORITY.';
+}
 
-    $queue_file = $root . '/includes/core/class-acf-write-queue.php';
-    $flush_priority = null;
-    if (is_file($queue_file)) {
-        $qsrc = $strip_comments((string) file_get_contents($queue_file));
-        if (preg_match('/add_action\(\s*[\'"]shutdown[\'"]\s*,\s*\[\s*\$this\s*,\s*[\'"]flush[\'"]\s*\]\s*,\s*(\d+)/', $qsrc, $qm)) {
-            $flush_priority = (int) $qm[1];
+// --- 1a. The ACF write trigger (#42; H8's guards, folded in by FW-42) ------
+// AC v7 inline edits, a bare update_field() and REST field writes fire
+// acf/update_value and nothing else. Every property below is a hook constant
+// or a control-flow gate with no runtime signature until it is already wrong.
+if (!preg_match('/add_filter\(\s*[\'"]acf\/update_value[\'"]\s*,\s*\[\s*\$this\s*,\s*[\'"]on_acf_update_value[\'"]\s*\]\s*,\s*PHP_INT_MAX\s*,\s*3\s*\)/', $src)) {
+    $errors[] = "The dispatcher does not register on_acf_update_value on acf/update_value at PHP_INT_MAX with 3 args — a bare update_field() starts no pass, or another filter's later change is missed.";
+}
+if (!preg_match('/function\s+on_acf_update_value\s*\(\s*\$(\w+)\s*,\s*\$(\w+)[^)]*\)\s*\{(.*?)\n    \}/s', $src, $am)) {
+    $errors[] = 'on_acf_update_value($value, $post_id, ...) not found.';
+} else {
+    [, $value_param, $target_param, $abody] = $am;
+    if (!preg_match('/return\s+\$' . preg_quote($value_param, '/') . '\s*;\s*$/', trim($abody))) {
+        $errors[] = 'on_acf_update_value() does not end by returning the value it was handed — a filter that drops it blanks every ACF write.';
+    }
+    if (!preg_match('/is_numeric\(\s*\$' . preg_quote($target_param, '/') . '\s*\)/', $abody) || !preg_match('/<=\s*0/', $abody)) {
+        $errors[] = "on_acf_update_value() does not gate on a POSITIVE INTEGER target — ACF's 'options' / 'user_N' / 'term_N' would reach the off-switch filter, which promises a real post ID.";
+    }
+    if (strpos($abody, 'pass_active(') === false || strpos($abody, 'FormatDispatcher::KIND') === false) {
+        $errors[] = "on_acf_update_value() does not drop a write made under the FORMAT pass's lock for the same post — every field the format pass writes would queue a second pass.";
+    }
+    foreach (['WP_IMPORTING' => 'the import stand-down', 'meta_conductor_acf_reapply_enabled' => 'the write-time off switch (a caller holding it false only around its own update_field() would otherwise get a pass at shutdown)'] as $needle => $what) {
+        if (strpos($abody, $needle) === false) {
+            $errors[] = sprintf('on_acf_update_value() does not consult %s — %s is missing.', $needle, $what);
         }
     }
-    if ($flush_priority === null) {
-        $errors[] = "AcfWriteQueue's shutdown flush registration not found — cannot verify the drain runs after it.";
-    } elseif ($drain_priority <= $flush_priority) {
-        $errors[] = sprintf(
-            'DRAIN_PRIORITY is %d, at or below AcfWriteQueue::flush (%d) — posts the flush marks dirty would never be drained.',
-            $drain_priority,
-            $flush_priority
-        );
+    if (!preg_match('/\$this->mark_dirty\(/', $abody)) {
+        $errors[] = 'on_acf_update_value() does not mark the post dirty.';
     }
-
-    if (!preg_match('/add_action\(\s*[\'"]shutdown[\'"]\s*,\s*\[\s*\$this\s*,\s*[\'"]drain[\'"]\s*\]\s*,\s*self::DRAIN_PRIORITY/', $src)) {
-        $errors[] = 'drain() is not registered on shutdown at self::DRAIN_PRIORITY.';
+    foreach (['run_pass', 'drain', 'drain_post', 'apply'] as $executor) {
+        if (preg_match('/\b' . $executor . '\s*\(/', $abody)) {
+            $errors[] = sprintf('on_acf_update_value() calls %s() — the filter fires BEFORE the value lands, so a pass there reads the old value.', $executor);
+        }
     }
 }
 
@@ -187,12 +198,11 @@ if (!preg_match('/add_action\(\s*[\'"]wp_after_insert_post[\'"]\s*,\s*\[\s*\$thi
 }
 
 // --- 1c. The off switch is on the pass, not the triggers -------------------
-// Same argument as the ACF queue's gate (H8, group 2b): gating the triggers
-// leaves the direct entry points — the Admin Columns bridge's drain_post() and
-// bulk apply's run_pass() — executing regardless. It must also honour the
-// ESTABLISHED switch, or the fixture seeder's empty-rules-then-restore window
-// reopens: it stands the ACF queue down, and the pass now happens on a drain
-// that lands after the seeder restores the rules.
+// Gating only the triggers leaves the direct entry points — the Admin Columns
+// bridge's drain_post() and bulk apply's run_pass() — executing regardless. It
+// must also honour the ESTABLISHED switch, or the fixture seeder's
+// empty-rules-then-restore window reopens: the seeder holds the switch for its
+// whole run, and the pass happens on a drain after it restores the rules.
 if (!preg_match('/function\s+run_pass\s*\(\s*int\s+\$(\w+)\s*\)\s*:\s*int\s*\{(.*?)\n    \}/s', $src, $gm)) {
     // Already reported by group 3.
 } elseif (!preg_match('/\$this->pass_enabled\(/', $gm[2])) {
@@ -770,7 +780,7 @@ if (!is_file($format_file)) {
     // would have to be kept in step for the derived order to mean anything;
     // one queue is what makes the order a property of the code rather than of
     // two hook priorities agreeing.
-    foreach (['set_object_terms', 'deleted_term_relationships', 'save_post', 'acf/save_post', 'shutdown', 'wp_after_insert_post'] as $owned) {
+    foreach (['set_object_terms', 'deleted_term_relationships', 'save_post', 'acf/save_post', 'acf/update_value', 'shutdown', 'wp_after_insert_post'] as $owned) {
         if (preg_match('/add_(?:action|filter)\(\s*[\'"]' . preg_quote($owned, '/') . '[\'"]/', $fsrc)) {
             $errors[] = sprintf(
                 "FormatDispatcher registers '%s' — TermDispatcher owns the trigger union and the drain for BOTH kinds, and a second queue would order the two passes by hook priority again (#64).",
@@ -1309,7 +1319,7 @@ if ($errors) {
 }
 
 printf(
-    "DISPATCHER OK — trigger union mark-only, drain after AcfWriteQueue, pass lock (entity, kind), single apply_to_post + apply_to_data call sites, fan-out + capture queue declared+enqueued, format pass driven from the shared drain AFTER the term pass; %d term / %d format type(s), %d capture type(s), %d runtime hook(s) (#60, #62, #63, #64, FW-51).\n",
+    "DISPATCHER OK — trigger union mark-only (ACF write trigger gated), pass lock (entity, kind), single apply_to_post + apply_to_data call sites, fan-out + capture queue declared+enqueued, format pass driven from the shared drain AFTER the term pass; %d term / %d format type(s), %d capture type(s), %d runtime hook(s) (#60, #62, #63, #64, FW-51).\n",
     count($kind_types('term_rules')),
     count($kind_types('format_rules')),
     count($capture),

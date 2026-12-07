@@ -162,8 +162,8 @@ if ( ! function_exists( 'mc_write_post_fields' ) ) {
 			WP_CLI::error( 'post_fields reference fixture posts that do not resolve: ' . implode( ', ', $problems ) );
 		}
 
-		// Queue stand-down: the AcfWriteQueue applies handlers on shutdown, after
-		// the caller has put the rules back. (#42)
+		// Trigger stand-down: each update_field() marks its post dirty, and the
+		// drain lands after the caller has put the rules back. (#42, FW-42)
 		// seed.php already holds it for the whole run, so only own what we added.
 		$owns_filter = false === has_filter( 'meta_conductor_acf_reapply_enabled', '__return_false' );
 		if ( $owns_filter ) {

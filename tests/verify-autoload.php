@@ -58,7 +58,6 @@ $classes = [
     // root
     'BWS\\MetaConductor\\TaxonomyManager',
     // Core\
-    'BWS\\MetaConductor\\Core\\AcfWriteQueue',
     'BWS\\MetaConductor\\Core\\TermDispatcher',
     'BWS\\MetaConductor\\Core\\FormatDispatcher',
     'BWS\\MetaConductor\\Core\\MetaWriter',

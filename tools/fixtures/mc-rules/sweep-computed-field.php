@@ -363,7 +363,7 @@ switch ( $step ) {
 		break;
 
 	// A bare update_field() fires neither save_post nor acf/save_post, so the
-	// ACF write queue is what notices it and the shutdown drain is what runs
+	// dispatcher's acf/update_value trigger is what notices it and the shutdown drain runs
 	// the pass. Two evals: s1 writes and returns, s2 reads what shutdown did.
 	case 's1':
 		mcf_setup( array( mcf_rule() ) );

@@ -14,8 +14,9 @@
  * and puts it all back after its assertions.
  *
  * STANDING DOWN AT THE END OF EACH EVAL. The run's handlers write ACF mirrors,
- * and `AcfWriteQueue` flushes those at shutdown — after the put-back, with this
- * step's rules still installed — which would re-pass the restored posts. So
+ * and each write marks its post for the shutdown drain — after the put-back,
+ * with this step's rules still installed — which would re-pass the restored
+ * posts. So
  * every step ends with the pass off switch held down for the rest of its
  * request. The same reason arming and put-back write raw meta, not
  * `update_field()`.
@@ -1015,8 +1016,8 @@ switch ( $step ) {
 		WP_CLI::error( "Unknown step '$step' — enabled|disabled|stale|off|fanout|rpt|revisions|limit|continue|restart|preview|first|pterm|pall|page|fields|fcollide|fselfref|restore." );
 }
 
-// Hold passes down for the rest of this request: the ACF write queue flushes at
-// shutdown, after the put-back, with this step's rules still installed.
+// Hold passes down for the rest of this request: the shutdown drain lands after
+// the put-back, with this step's rules still installed.
 add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 
 if ( 'restore' !== $step ) {

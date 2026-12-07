@@ -1,11 +1,12 @@
 <?php
 /**
- * §4 sever + write-queue sweep — #42 (AcfWriteQueue) + #43 (dependent-end sever).
+ * §4 sever + ACF-write sweep — #42 (bare ACF writes; FW-42 folded the queue into
+ * the dispatcher) + #43 (dependent-end sever).
  *
  * Run (from the container), one step per invocation:
  *   wp eval-file .../sweep-related-post-terms-sever.php <step> --allow-root
  *
- * Steps are SPLIT ACROSS PROCESSES on purpose: the #42 flush runs on `shutdown`,
+ * Steps are SPLIT ACROSS PROCESSES on purpose: the drain runs on `shutdown`,
  * so a bare update_field() can only be asserted in a LATER request. Running s4a
  * and s4b in one eval would prove nothing.
  *
@@ -310,14 +311,15 @@ switch ( $step ) {
 		WP_CLI::log( '  temp posts removed' );
 		break;
 
-	// ---- S10: the disable filter must stop the AC one-post flush too -------
+	// ---- S10: the disable filter must stop the AC one-post pass too --------
 	// US14: "disable the whole reapply behaviour with a filter". Gating only
-	// the listener left flush_post() — the Admin Columns path — applying
-	// regardless, which is exactly what an admin reaches for while diagnosing.
+	// the ACF trigger would leave drain_post() — the Admin Columns path —
+	// passing regardless, which is exactly what an admin reaches for while
+	// diagnosing. (The one-post flush became drain_post() in FW-42.)
 	case 's10':
-		WP_CLI::log( 'S10 — meta_conductor_acf_reapply_enabled=false must stop flush_post()' );
-		$queue = \BWS\MetaConductor\TaxonomyManager::get_instance()->get_acf_write_queue();
-		$assert( $queue !== null, 'write queue reachable' );
+		WP_CLI::log( 'S10 — meta_conductor_acf_reapply_enabled=false must stop drain_post()' );
+		$queue = \BWS\MetaConductor\TaxonomyManager::get_instance()->get_term_dispatcher();
+		$assert( $queue !== null, 'term dispatcher reachable' );
 
 		// Establish the precondition rather than inheriting it: earlier steps
 		// (s1b, s7b) legitimately leave beta source-less, and a source-less
@@ -333,18 +335,18 @@ switch ( $step ) {
 		clean_object_term_cache( $BETA, 'mc_item' );
 		$assert( empty( $slugs( $BETA, 'mc_topic' ) ), 'beta starts with no terms' );
 
-		// Disabled: flush_post must be a no-op.
+		// Disabled: drain_post must be a no-op.
 		add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
-		$queue->flush_post( $BETA );
-		$assert( empty( $slugs( $BETA, 'mc_topic' ) ), 'flush_post applied NOTHING while disabled (US14)' );
+		$queue->drain_post( $BETA );
+		$assert( empty( $slugs( $BETA, 'mc_topic' ) ), 'drain_post applied NOTHING while disabled (US14)' );
 		remove_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 
 		// Enabled again: the same call must apply, proving the no-op above was
 		// the filter and not a broken subject.
-		$queue->flush_post( $BETA );
+		$queue->drain_post( $BETA );
 		$after = $slugs( $BETA, 'mc_topic' );
 		WP_CLI::log( '  beta after re-enabling: [' . implode( ',', $after ) . ']' );
-		$assert( ! empty( $after ), 'flush_post applies once re-enabled' );
+		$assert( ! empty( $after ), 'drain_post applies once re-enabled' );
 		break;
 
 	default:

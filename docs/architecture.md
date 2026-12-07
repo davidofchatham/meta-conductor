@@ -178,17 +178,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
     write hook, and detects that plugin by a verified surface — not an assumed
     class name.** Two halves, both learned from the Admin Columns v7 fix (#37):
 
-    - *Which hook.* An editor add-on (Admin Columns, bulk editors, REST) may not
-      fire the `save_post`/`acf/save_post` hooks a handler's apply path listens
-      on. AC v7 writes ACF fields via `update_field()` → fires `acf/update_value`
-      ONLY; native taxonomy columns via `wp_set_object_terms` → fires
-      `set_object_terms` (handlers already catch that). So the ACF-column path
-      needs a bridge: AC v7's post-persist `ac/editing/saved` action → the ACF
-      write queue marks the post dirty and the dispatcher's pass does the work
-      (#60). The bridge does NOT dispatch by column type — it names the post
-      and every rule self-gates inside the pass, mirroring how `save_post`
-      fires for every post. Hook post-persist, never the pre-write
-      `acf/update_value` (the capture path reads OLD there — see the sever model).
+    - *Which hook.* An editor add-on (Admin Columns, bulk editors, REST) may not fire the `save_post`/`acf/save_post` hooks a handler's apply path listens on. AC v7 writes ACF fields via `update_field()` → fires `acf/update_value` ONLY; native taxonomy columns via `wp_set_object_terms` → fires `set_object_terms` (handlers already catch that). So the ACF-column path needs a bridge: AC v7's post-persist `ac/editing/saved` action → the dispatcher passes the post at once (`drain_post()`, #60, FW-42). The bridge does NOT dispatch by column type — it names the post and every rule self-gates inside the pass, mirroring how `save_post` fires for every post. Hook post-persist, never the pre-write `acf/update_value` (the capture path reads OLD there — see the sever model).
     - *How to detect the plugin.* Gate on a surface you have VERIFIED exists in
       the target version — a constant or bootstrap class you've grepped for — not
       a class name you assume. AC Pro v7 has NO `ACP\Plugin` class (it uses
@@ -199,56 +189,18 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
       Guarded by `tests/verify-acp-gate.php` (H7). (#37; was SPEC §V1/§V5/§V6/§V7,
       B3. AC-agnostic follow-up #42; dependent-end sever gap #43.)
 
-    **Superseded in part by #14.** The per-integration bridge above still exists
-    (AC's `ac/editing/saved` → `AcfWriteQueue::flush_post`) so an inline-edit
-    response is accurate before shutdown, but it is no longer how coverage is
-    achieved — the queue covers every ACF writer, including ones no bridge was
-    written for. Build a new bridge only to make a specific integration's
-    response *timely*, never to make it *work*.
+    **Superseded in part by #14.** The per-integration bridge above still exists (AC's `ac/editing/saved` → `TermDispatcher::drain_post`) so an inline-edit response is accurate before shutdown, but it is no longer how coverage is achieved — the ACF write trigger covers every ACF writer, including ones no bridge was written for. Build a new bridge only to make a specific integration's response *timely*, never to make it *work*.
 
-14. **The ACF write signal is `acf/update_value`, not the save hooks — but you
-    RECORD there and APPLY later.** Every handler gates its apply on the
-    `save_post` family, and a large class of ACF writes never fires those hooks
-    at all: `update_field()` fires `acf/update_value` and nothing else. That
-    covers Admin Columns inline/bulk edits, bare programmatic writes (custom
-    code, WP-CLI, cron) and REST writes to an ACF field. Gating on the save
-    hooks silently misses all of them — the field changes, the rule never runs,
-    the post keeps stale terms with no warning (#42). `Core\AcfWriteQueue` is
-    the one mechanism that closes this; five constraints make it correct, and
-    each is load-bearing:
+14. **The ACF write signal is `acf/update_value`, not the save hooks — but you MARK there and PASS later.** A large class of ACF writes never fires the `save_post` family: `update_field()` fires `acf/update_value` and nothing else. That covers Admin Columns inline/bulk edits, bare programmatic writes (custom code, WP-CLI, cron) and REST writes to an ACF field. Gating on the save hooks silently misses all of them — the field changes, the rule never runs, the post keeps stale terms with no warning (#42). The dispatcher's `acf/update_value` trigger (`TermDispatcher::on_acf_update_value()`) closes this; it was a separate `AcfWriteQueue` with its own pending set and `shutdown` flush until FW-42 folded it into the trigger union. Four constraints make it correct, and each is load-bearing:
 
-    - *Record pre-write, apply post-write.* `acf/update_value` fires BEFORE the
-      value is persisted, so a listener there must never read the post — it
-      records the ID only. Every apply happens later (`shutdown`, or a bounded
-      mid-request flush). This is what keeps the queue clear of the pre-write
-      hazard the sever capture has to reason about (#12).
-    - *Gate on the ACF TARGET, never the field type.* A post is recorded only
-      when ACF's `$post_id` resolves to a positive integer, which naturally
-      excludes the `options` / `user_N` / `term_N` pseudo-targets. Narrowing by
-      field type reintroduces a smaller version of the same bug: the handlers
-      key off relationship, post-object, taxonomy and plain-text fields
-      respectively, so any type filter is a new hole.
-    - *The ordinary save path claims its own posts.* An editor/REST post save
-      already ran every handler, so the queue drops those posts on
-      `save_post`/`acf/save_post` at a priority ABOVE every handler. Below that,
-      the claim lands before the handlers run and NEITHER path applies the post.
-    - *The disable gate belongs on the apply step, not the listener.* Every
-      flush path funnels through one `apply()`, so that is the only place "turn
-      the whole behaviour off" can be honoured; gating only the listener leaves
-      the one-post flush applying regardless — precisely the path an admin is
-      trying to silence. The listener keeps an early-out, but the decision has
-      ONE site, and the target gate runs BEFORE it so the filter is always
-      handed a real post ID.
-    - *A flush path mutates the pending set INSIDE the reentrancy guard.* The
-      guard returns without running its body when a flush is already in
-      progress, so a mutation outside it happens on a call that then does
-      nothing — the post is dropped from the pending set and never applied,
-      neither applied nor pending, stale terms surviving with no signal.
+    - *Mark pre-write, pass post-write.* `acf/update_value` fires BEFORE the value is persisted, so the trigger never reads the post — it marks the ID only, and the pass happens at a drain, after the write has landed. No drain fires inside the filter. This is what keeps the trigger clear of the pre-write hazard the sever capture has to reason about (#12).
+    - *Gate on the ACF TARGET, never the field type.* A post is marked only when ACF's `$post_id` resolves to a positive integer, which naturally excludes the `options` / `user_N` / `term_N` pseudo-targets. Narrowing by field type reintroduces a smaller version of the same bug: the rules key off relationship, post-object, taxonomy and plain-text fields respectively, so any type filter is a new hole.
+    - *The off switch is read at write time as well as at the pass.* `pass_enabled()` gates every pass (invariant 17), but a caller that holds `meta_conductor_acf_reapply_enabled` false only around its own `update_field()` means "this write provokes nothing". Read only at the drain, the mark would outlive the filter and pass at `shutdown`. The target gate runs first, so the filter is always handed a real post ID.
+    - *A pass's own echo is dropped by the lock, for both kinds.* `mark_dirty()` checks the term lock; the trigger also checks the format lock for the same post, since a format pass's field write is its echo. A write ACF makes to a DIFFERENT post (a bidirectional reverse field) holds no lock and marks that post. Before FW-42 a term pass's own ACF write cost a second full pass at `shutdown`, and the format pass hid its echo behind a scoped hold on the off switch that also hid the reverse write.
 
-    All five are pure hook constants and control-flow gates with no
-    runtime-observable signature until they are ALREADY wrong on a live site, so
-    they are guarded by source inspection: `tests/verify-acf-write-queue.php`
-    (H8), the same way and for the same reason as the AC gate guard.
+    One rule outlives the queue and now governs `drain_post()`: *a guarded entry point mutates the queue INSIDE its guard.* The guard returns without running its body when a drain is in progress, so a mutation outside it happens on a call that then does nothing — the entity is dropped from the queue and never passed, stale terms surviving with no signal.
+
+    All of it is control flow with no runtime-observable signature until it is ALREADY wrong on a live site, so H13 (`tests/verify-term-dispatcher.php`) guards it by source inspection; it absorbed H8 (`verify-acf-write-queue.php`) when the queue went.
 
 15. **Every END of a relationship that can drop a relationship needs its own capture
     shape.** Direction of the RULE and direction of the EDIT are independent, so
@@ -266,34 +218,11 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
     reach a pass through `drain_captures()` rather than through somebody else's
     save (see `TermsFromRelatedPostHandler`).
 
-16. **Anything that writes ACF fields in bulk must stand the queue down.** The
-    queue cannot tell a user edit from a bulk rewrite; both are `update_field()`.
-    So a bulk writer that does not want one full rule recompute per post has to
-    say so, via `meta_conductor_acf_reapply_enabled`, scoped to the call rather
-    than the request. Two known cases: WordPress imports (automatic, via
-    `WP_IMPORTING`) and the fixture seeder — which learned it the hard way, its
-    "empty the rules → write content → restore the rules" model silently broken
-    by a flush that now runs AFTER the restore. The plugin's own bulk apply is
-    exempt: it does not write through ACF.
+16. **Anything that writes ACF fields in bulk must stand the ACF write trigger down.** The trigger cannot tell a user edit from a bulk rewrite; both are `update_field()`. So a bulk writer that does not want one full rule recompute per post has to say so, via `meta_conductor_acf_reapply_enabled`, scoped to the call rather than the request. Two known cases: WordPress imports (automatic, via `WP_IMPORTING`) and the fixture seeder — which learned it the hard way, its "empty the rules → write content → restore the rules" model silently broken by a drain that runs AFTER the restore. The plugin's own bulk apply is exempt: it does not write through ACF.
 
 17. **A converted handler owns no hooks, and the dispatcher is the only caller of `apply_to_post`.** This INVERTS the rule every hook-driven handler was written to (#60). `Core\TermDispatcher` owns the trigger union for the `term_rules` kind; handlers of the types it has taken over are pure appliers on the `apply_to_post(int, array): bool` seam. The conversion finished with #64, so every rule type is a pure applier: a pass runs each row its descriptor's `kind()` says it owns, and the only hooks a handler may register are its descriptor's `capture_hooks()` — `tests/verify-term-dispatcher.php` (H13) fails on any other registration (FW-39). A future hook-driven type would restore a descriptor field, not a dispatcher list. Four things make it correct:
 
-    - *Triggers mark, they never execute.* One editor save fires `save_post`,
-      `acf/save_post` and one `set_object_terms` per taxonomy touched. Executing
-      per trigger is six passes, five of them over half-written state. Each
-      trigger instead marks the entity dirty, and the queue drains once per
-      request at `shutdown` — after `AcfWriteQueue::flush`, which marks the
-      posts behind bare `update_field()` writes as it flushes. The observable
-      cost is that the apply is no longer synchronous with the term write: a
-      caller reading terms back in the same request sees pre-pass state unless
-      it drains explicitly (`drain_post()`; what the AC inline-edit bridge uses
-      so its response is not stale). There is a second drain on
-      `wp_after_insert_post` for the same reason at editor scale — `shutdown`
-      lands after the response, so without it a block-editor save would render
-      the author's raw selection until reload. One pass per *save*, therefore,
-      rather than always one per request: a block-editor save that writes ACF
-      fields on `rest_after_insert_*` marks the post again and gets a second
-      pass, which recomputes to the same state.
+    - *Triggers mark, they never execute.* One editor save fires `save_post`, `acf/save_post` and one `set_object_terms` per taxonomy touched. Executing per trigger is six passes, five of them over half-written state. Each trigger instead marks the entity dirty, and the queue drains once per request at `shutdown`; a bare `update_field()` reaches the same queue through the `acf/update_value` trigger (invariant 14). The observable cost is that the apply is no longer synchronous with the term write: a caller reading terms back in the same request sees pre-pass state unless it drains explicitly (`drain_post()`; what the AC inline-edit bridge uses so its response is not stale). There is a second drain on `wp_after_insert_post` for the same reason at editor scale — `shutdown` lands after the response, so without it a block-editor save would render the author's raw selection until reload. One pass per *save*, therefore, rather than always one per request: a block-editor save that writes ACF fields on `rest_after_insert_*` marks the post again and gets a second pass, which recomputes to the same state.
     - *The off switch sits on the pass, not on the triggers.* Same argument as
       #14's: `drain_post()` and bulk apply reach a pass directly, so gating the
       triggers would leave them running. `pass_enabled()` honours
@@ -741,10 +670,10 @@ Invariants asserted by H10 (`tests/verify-kind-lists.php`):
 
 ### Field effects ride the `$data` seam
 
-**The format pass stays post-write only; a Set a field from a pattern rule (`field_from_pattern`) returns its value in the seam's data array and the dispatcher writes it.** The array gains two maps: `fields[<name>]`, the computed value keyed by the field's **name** (tokens name fields by name), and `field_keys[<name>]`, the ACF **field key** the rule stores and the value is written by. `FormatDispatcher::write()` persists the difference through `Core\MetaWriter::write()` (by the ACF key, `update_field($key, …)`) *before* the single row update, so the field's hidden reference row is maintained and neither `acf/save_post` nor `save_post` fires. Values are raw, never cast to string. A value strictly equal to the unformatted stored meta (`get_post_meta()`) is not written, and an all-empty result writes `''`. A field with no `field_keys` entry is plain meta: `MetaWriter` routes it through ACF when the name matches an ACF field and refuses a `_`-prefixed name (FW-46's bar). A **row rule** (a repeater subfield across every row) adds a third map, `rows[<repeater key>][<1-based row>][<subfield key>] = {name, meta, label, value}`, written through `update_sub_field([repeater key, row, subfield key], …)` under the same rules (slashed, unchanged cells skipped, write queue stood down); each row's tokens come from `RowTokenSource` — `field()` is that row's direct scalar siblings only, `terms()`/`published()` are the post's. The handler registers nothing and writes nothing — H13 holds its `apply_to_data()` to no write primitive (`update_field` included) and `write_fields()` to a by-key write.
+**The format pass stays post-write only; a Set a field from a pattern rule (`field_from_pattern`) returns its value in the seam's data array and the dispatcher writes it.** The array gains two maps: `fields[<name>]`, the computed value keyed by the field's **name** (tokens name fields by name), and `field_keys[<name>]`, the ACF **field key** the rule stores and the value is written by. `FormatDispatcher::write()` persists the difference through `Core\MetaWriter::write()` (by the ACF key, `update_field($key, …)`) *before* the single row update, so the field's hidden reference row is maintained and neither `acf/save_post` nor `save_post` fires. Values are raw, never cast to string. A value strictly equal to the unformatted stored meta (`get_post_meta()`) is not written, and an all-empty result writes `''`. A field with no `field_keys` entry is plain meta: `MetaWriter` routes it through ACF when the name matches an ACF field and refuses a `_`-prefixed name (FW-46's bar). A **row rule** (a repeater subfield across every row) adds a third map, `rows[<repeater key>][<1-based row>][<subfield key>] = {name, meta, label, value}`, written through `update_sub_field([repeater key, row, subfield key], …)` under the same rules (slashed, unchanged cells skipped, the post's own echo dropped); each row's tokens come from `RowTokenSource` — `field()` is that row's direct scalar siblings only, `terms()`/`published()` are the post's. The handler registers nothing and writes nothing — H13 holds its `apply_to_data()` to no write primitive (`update_field` included) and `write_fields()` to a by-key write.
 
 - **Slash the value.** `update_field()` unslashes on the way to `update_metadata()`, so an unslashed `a` stores as `ab`; `MetaWriter` slashes the value once, as the dispatcher does for the row update.
-- **The ACF write queue is stood down for the write** (`meta_conductor_acf_reapply_enabled` returns false inside `write_fields()`). Otherwise the pass's own `update_field()` would record the post and queue a second, idempotent pass at shutdown.
+- **The write is not its own provocation.** The format pass holds its lock for the post while it writes, and the ACF write trigger drops a mark under that lock (invariant 14), so the pass's own `update_field()` queues no second pass. A write ACF makes to another post (a bidirectional reverse field) still marks that post.
 - **`run_pass()` counts honestly:** a rule counts when it changed the title or slug, plus one per field written — not per rule that merely answered.
 
 *Rejected alternative — a pre-write phase.* The format dispatcher was expected to split in two when field rules landed, with a `wp_insert_post_data` half beside the post-write one. It did not need to. A field write is post meta, which `wp_insert_post_data` never carries, and the post-write pass already sees the current pass's terms; a pre-write phase would reintroduce the stale-term read that #64 removed and gain nothing a meta write needs. If a future effect genuinely has to land before the row is written, it feeds this same seam rather than a second one.
