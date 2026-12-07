@@ -318,8 +318,8 @@ switch ( $step ) {
 	// diagnosing. (The one-post flush became drain_post() in FW-42.)
 	case 's10':
 		WP_CLI::log( 'S10 — meta_conductor_acf_reapply_enabled=false must stop drain_post()' );
-		$queue = \BWS\MetaConductor\TaxonomyManager::get_instance()->get_term_dispatcher();
-		$assert( $queue !== null, 'term dispatcher reachable' );
+		$dispatcher = \BWS\MetaConductor\TaxonomyManager::get_instance()->get_term_dispatcher();
+		$assert( $dispatcher !== null, 'term dispatcher reachable' );
 
 		// Establish the precondition rather than inheriting it: earlier steps
 		// (s1b, s7b) legitimately leave beta source-less, and a source-less
@@ -337,13 +337,13 @@ switch ( $step ) {
 
 		// Disabled: drain_post must be a no-op.
 		add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
-		$queue->drain_post( $BETA );
+		$dispatcher->drain_post( $BETA );
 		$assert( empty( $slugs( $BETA, 'mc_topic' ) ), 'drain_post applied NOTHING while disabled (US14)' );
 		remove_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 
 		// Enabled again: the same call must apply, proving the no-op above was
 		// the filter and not a broken subject.
-		$queue->drain_post( $BETA );
+		$dispatcher->drain_post( $BETA );
 		$after = $slugs( $BETA, 'mc_topic' );
 		WP_CLI::log( '  beta after re-enabling: [' . implode( ',', $after ) . ']' );
 		$assert( ! empty( $after ), 'drain_post applies once re-enabled' );

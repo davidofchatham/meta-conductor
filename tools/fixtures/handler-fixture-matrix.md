@@ -334,16 +334,7 @@ sweeps — tested here WITH itself isolated (other rule arrays emptied).
 what changed is when and in what company they happen — see §63 at the end of
 this section.
 
-**CLI trigger note — CLOSED by #63.** A bare `update_field($f,$v,$id)` fires
-`acf/update_value` (→ sever capture) but neither `save_post` NOR
-`acf/save_post`, and before #63 the sever was captured and then never drained,
-so the dependent kept a term whose source was gone. The capture now hands its
-entities to the dispatcher at drain start and the dispatcher's
-`acf/update_value` trigger marks the post (FW-42 folded the ACF write queue
-in), so the bare write reconciles on its own (§63d/e). The
-`do_action('acf/save_post', $holder_id)` flush in the §4 evals is no longer
-load-bearing; it is left in place because it is also what a real form save
-does.
+**CLI trigger note — CLOSED by #63.** A bare `update_field($f,$v,$id)` fires `acf/update_value` (→ sever capture) but neither `save_post` NOR `acf/save_post`, and before #63 the sever was captured and then never drained, so the dependent kept a term whose source was gone. The capture now hands its entities to the dispatcher at drain start and the dispatcher's `acf/update_value` trigger marks the post (FW-42 folded the ACF write queue in), so the bare write reconciles on its own (§63d/e). The `do_action('acf/save_post', $holder_id)` flush in the §4 evals is no longer load-bearing; it is left in place because it is also what a real form save does.
 
 **Reading terms back in the same eval now needs a drain.** The pass is no
 longer synchronous with the write (architecture.md invariant 17), which is what
@@ -719,6 +710,7 @@ followed by a `drain()` — since #64 the apply is not synchronous with the trig
 - Negative controls unchanged.
 
 **⚠️ RESTORE GOTCHA, WIDENED BY #64.** It used to be "this handler only, and
+
 only when a post is saved". The format pass now runs for **every entity the
 drain reaches**, and the drain reaches far more than saves — a propagation
 fan-out's children, a captured sever's dependent, anything a bare ACF write

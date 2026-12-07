@@ -56,7 +56,7 @@ class TaxonomyManager {
     /**
      * Get the term dispatcher (#60).
      *
-     * Exposed so a behaviour sweep can provoke a pass directly
+     * Exposed so a behavior sweep can provoke a pass directly
      * (`run_pass`/`drain_post`) rather than wait for the shutdown drain, which
      * WP-CLI reaches only at the very end of a run. It is also how a sweep
      * drives the Admin Columns path, which is otherwise reachable only from an

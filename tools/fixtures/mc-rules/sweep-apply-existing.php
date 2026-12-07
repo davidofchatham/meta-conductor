@@ -16,9 +16,8 @@
  * STANDING DOWN AT THE END OF EACH EVAL. The run's handlers write ACF mirrors,
  * and each write marks its post for the shutdown drain — after the put-back,
  * with this step's rules still installed — which would re-pass the restored
- * posts. So
- * every step ends with the pass off switch held down for the rest of its
- * request. The same reason arming and put-back write raw meta, not
+ * posts. So every step ends with the pass off switch held down for the rest
+ * of its request. The same reason arming and put-back write raw meta, not
  * `update_field()`.
  *
  * Usage (one step per eval, don't 6e):

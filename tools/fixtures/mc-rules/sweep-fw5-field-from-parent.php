@@ -240,7 +240,7 @@ try {
 	add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 	mcfp_set( $c, MCFP_LIST, array() );
 	remove_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
-	$choice  =RuleChoice::encode( OptionRuleStorage::KIND_TERM, 0, StorageFactory::get_instance()->get_kind_rules( OptionRuleStorage::KIND_TERM )[0] );
+	$choice  = RuleChoice::encode( OptionRuleStorage::KIND_TERM, 0, StorageFactory::get_instance()->get_kind_rules( OptionRuleStorage::KIND_TERM )[0] );
 	$preview = ExistingPostsApplier::preview( $choice );
 	$shown   = null;
 	foreach ( (array) ( $preview['sample'] ?? array() ) as $entry ) {

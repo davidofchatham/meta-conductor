@@ -120,12 +120,7 @@ alone leaves them serving stale rules).
 
 ### …and the ACF write trigger must stand down for it
 
-As of 0.7.0 rules can also fire *after* a content write, not only during one: every `update_field()` marks its post for a pass, and the `shutdown` drain lands after the seeder has restored the rules (the ACF write queue did this until FW-42 folded it into the dispatcher's `acf/update_value` trigger). Seeding
-`item-alpha`'s `mc_event_date` would then trip the title_slug rule and rename the
-post out from under the next run's lookup, growing duplicates. `seed.php`
-therefore filters `meta_conductor_acf_reapply_enabled` to false for the whole
-seed. Any other script that writes ACF fields with rules deliberately disabled
-must do the same. (#42)
+As of 0.7.0 rules can also fire *after* a content write, not only during one: every `update_field()` marks its post for a pass, and the `shutdown` drain lands after the seeder has restored the rules (the ACF write queue did this until FW-42 folded it into the dispatcher's `acf/update_value` trigger). Seeding `item-alpha`'s `mc_event_date` would then trip the title_slug rule and rename the post out from under the next run's lookup, growing duplicates. `seed.php` therefore filters `meta_conductor_acf_reapply_enabled` to false for the whole seed. Any other script that writes ACF fields with rules deliberately disabled must do the same. (#42)
 
 ## Sweep discipline
 

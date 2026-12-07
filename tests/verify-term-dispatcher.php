@@ -200,7 +200,7 @@ if (!preg_match('/add_action\(\s*[\'"]wp_after_insert_post[\'"]\s*,\s*\[\s*\$thi
 // --- 1c. The off switch is on the pass, not the triggers -------------------
 // Gating only the triggers leaves the direct entry points — the Admin Columns
 // bridge's drain_post() and bulk apply's run_pass() — executing regardless. It
-// must also honour the ESTABLISHED switch, or the fixture seeder's
+// must also honor the ESTABLISHED switch, or the fixture seeder's
 // empty-rules-then-restore window reopens: the seeder holds the switch for its
 // whole run, and the pass happens on a drain after it restores the rules.
 if (!preg_match('/function\s+run_pass\s*\(\s*int\s+\$(\w+)\s*\)\s*:\s*int\s*\{(.*?)\n    \}/s', $src, $gm)) {

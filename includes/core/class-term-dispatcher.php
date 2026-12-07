@@ -113,11 +113,7 @@ class TermDispatcher {
     /** The effect kind this dispatcher owns. One dispatcher per kind (#64). */
     public const KIND = OptionRuleStorage::KIND_TERM;
 
-    /**
-     * Shutdown drain priority. It once had to follow the ACF write queue's
-     * p10 flush; FW-42 folded that queue into the `acf/update_value` trigger,
-     * so nothing marks at `shutdown` and the value orders nothing.
-     */
+    /** Shutdown drain priority. */
     private const DRAIN_PRIORITY = 20;
 
     /**
