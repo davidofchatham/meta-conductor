@@ -91,6 +91,15 @@ foreach ( array_merge( array( $subject ), $holders ) as $id ) {
 		'mirror' => (array) get_field( 'mc_topics', $id, false ),
 	);
 }
+// mc_restore() re-applies only the links the manifest declares. This sweep also
+// wires the second holder and the subject, so it puts those back itself.
+$links = array( array( 'mc_parent_section', $subject ) );
+foreach ( $holders as $h ) {
+	$links[] = array( 'mc_related_items', $h );
+}
+foreach ( $links as $i => list( $field, $id ) ) {
+	$links[ $i ][] = (array) get_field( $field, $id, false );
+}
 $ok  = 0;
 $bad = 0;
 $chk = function ( $label, $got, $want ) use ( &$ok, &$bad ) {
@@ -153,6 +162,10 @@ try {
 		update_field( 'mc_topics', $was_terms['mirror'], $id );
 		wp_set_object_terms( $id, $was_terms['native'], 'mc_topic' );
 	}
+	foreach ( $links as list( $field, $id, $value ) ) {
+		update_field( $field, $value, $id );
+	}
+	$d->drain();
 	mc_restore();
 }
 
