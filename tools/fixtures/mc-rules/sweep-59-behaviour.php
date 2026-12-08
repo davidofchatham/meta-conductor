@@ -234,7 +234,7 @@ try {
     $note('{pub_month} is the site-local month NUMBER in slug context',
         $token('{pub_month}', 'slug') === get_the_date('m', $post));
     $note('{pub_day} is the site-local day',
-        $token('{pub_day}', 'title') === get_the_date('j', $post));
+        $token('{pub_day}', 'title') === get_the_date('d', $post));
 
     // {default_slug} — the token the seeded fixture rule leans on.
     $note('{default_slug} derives from the computed title',
@@ -280,7 +280,7 @@ try {
     $uses_dt->setAccessible(true);
 
     $compose  = '{pub_year} {pub_day}';
-    $expected = $pub_year . ' ' . get_the_date('j', $post);
+    $expected = $pub_year . ' ' . get_the_date('d', $post);
 
     $note('a from-scratch title pattern discards the base, so it is NOT guarded',
         $uses_dt->invoke($handler, $compose) === false);
