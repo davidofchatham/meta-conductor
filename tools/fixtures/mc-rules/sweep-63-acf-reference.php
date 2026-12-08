@@ -343,8 +343,8 @@ switch ( $step ) {
 		$subject = mc_pid_strict( 'item-solo-a' );
 
 		// No do_action('acf/save_post'), no wp_update_post, no explicit drain.
-		// The capture fires on acf/update_value; AcfWriteQueue::flush marks the
-		// post at shutdown p10 and the dispatcher drains at p20. Before #63
+		// The capture fires on acf/update_value, which also marks the post, and
+		// the dispatcher drains it at shutdown. Before #63
 		// this combination was a documented dead end — the sever was recorded
 		// under a post that never drained.
 		update_field( 'mc_parent_section', array(), $subject );

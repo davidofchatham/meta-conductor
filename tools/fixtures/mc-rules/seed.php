@@ -38,11 +38,11 @@ define( 'BWS_FIXTURE_SEEDING', true );
 // The seeder's whole safety model is "empty the rule arrays, write the content,
 // restore the rules LAST" — see "Seed order is load-bearing" in README.md. That
 // model assumes rules can only fire DURING a content write. As of 0.7.0 it can
-// also fire after one: AcfWriteQueue records every update_field() and applies
-// the handlers on shutdown, which lands after the rules are restored. Seeding
+// also fire after one: every update_field() marks its post for a pass, and the
+// shutdown drain lands after the rules are restored (#42, FW-42). Seeding
 // item-alpha's mc_event_date would then trip the title_slug rule and rename the
 // post out from under the next seed run's lookup (duplicate posts, drifting
-// slugs). Stand the queue down for the whole seed — this is exactly the escape
+// slugs). Stand the trigger down for the whole seed — this is exactly the escape
 // hatch the filter exists for. (#42)
 add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 

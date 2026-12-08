@@ -234,7 +234,12 @@ try {
 	mcfp_save( $c );
 	$pass = mc_assert( 'F a relationship list copies intact', mcfp_list( $c ), $list ) && $pass;
 
+	// Empty the child without provoking its pass: since FW-42 a bare
+	// update_field() marks the post, and the drain would copy the list back
+	// before the preview could show it as a change.
+	add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 	mcfp_set( $c, MCFP_LIST, array() );
+	remove_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 	$choice  = RuleChoice::encode( OptionRuleStorage::KIND_TERM, 0, StorageFactory::get_instance()->get_kind_rules( OptionRuleStorage::KIND_TERM )[0] );
 	$preview = ExistingPostsApplier::preview( $choice );
 	$shown   = null;

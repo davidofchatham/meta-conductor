@@ -49,7 +49,7 @@ if (!defined('ABSPATH')) {
  * SHARING THE QUEUE WIDENS WHAT PROVOKES A FORMAT RULE, DELIBERATELY. Every
  * entity the drain reaches gets a format pass, and the drain reaches more than
  * saves: a propagation fan-out's children, a captured sever's dependent, a post
- * the ACF write queue flushed. `title_slug` used to hook only `save_post` and
+ * a bare ACF write marked. `title_slug` used to hook only `save_post` and
  * `acf/save_post`, so a post whose TERMS changed without being saved kept a
  * stale `{term:TAX}` title until someone re-saved it. It no longer does, which
  * is the correct reading of a rule that consumes terms — but it means a term
@@ -563,9 +563,10 @@ class FormatDispatcher {
      * Persist the pass's computed fields: each value that differs from what the
      * field holds, written by ACF field KEY so ACF maintains the field's
      * reference row. The write fires neither `acf/save_post` nor `save_post`, so
-     * it provokes no pass of its own; the write queue's `acf/update_value`
-     * listener is switched off for it, or every write would queue a second,
-     * idempotent pass at shutdown.
+     * it provokes no pass of its own; the dispatcher's `acf/update_value`
+     * trigger drops it because this pass's lock is held for the post, while a
+     * write ACF makes to another post (a bidirectional reverse field) still
+     * marks that post.
      *
      * Values are RAW — an array, an ID list or a repeater value is never cast —
      * and `MetaWriter` slashes them once: `update_field()` unslashes its value
@@ -592,31 +593,26 @@ class FormatDispatcher {
             return $written;
         }
 
-        add_filter('meta_conductor_acf_reapply_enabled', '__return_false');
-        try {
-            foreach ($after['fields'] as $name => $value) {
-                if (get_post_meta($post_id, $name, true) !== $value
-                    && MetaWriter::write($post_id, (string) $name, $value, (string) ($after['field_keys'][$name] ?? ''))) {
-                    $written++;
-                }
+        foreach ($after['fields'] as $name => $value) {
+            if (get_post_meta($post_id, $name, true) !== $value
+                && MetaWriter::write($post_id, (string) $name, $value, (string) ($after['field_keys'][$name] ?? ''))) {
+                $written++;
             }
+        }
 
-            // Repeater-row cells, by repeater key, 1-based row and subfield key.
-            // ACF's subfield write keeps the field-key reference row and fires
-            // no save hook, like the field write above. Compared strictly
-            // against the cell's stored meta, so an unchanged row is not written.
-            foreach ($after['rows'] ?? [] as $repeater_key => $by_row) {
-                foreach ($by_row as $row => $cells) {
-                    foreach ($cells as $sub_key => $cell) {
-                        if (function_exists('update_sub_field') && get_post_meta($post_id, $cell['meta'], true) !== $cell['value']) {
-                            update_sub_field([$repeater_key, $row, $sub_key], wp_slash($cell['value']), $post_id);
-                            $written++;
-                        }
+        // Repeater-row cells, by repeater key, 1-based row and subfield key.
+        // ACF's subfield write keeps the field-key reference row and fires
+        // no save hook, like the field write above. Compared strictly
+        // against the cell's stored meta, so an unchanged row is not written.
+        foreach ($after['rows'] ?? [] as $repeater_key => $by_row) {
+            foreach ($by_row as $row => $cells) {
+                foreach ($cells as $sub_key => $cell) {
+                    if (function_exists('update_sub_field') && get_post_meta($post_id, $cell['meta'], true) !== $cell['value']) {
+                        update_sub_field([$repeater_key, $row, $sub_key], wp_slash($cell['value']), $post_id);
+                        $written++;
                     }
                 }
             }
-        } finally {
-            remove_filter('meta_conductor_acf_reapply_enabled', '__return_false');
         }
 
         return $written;
@@ -668,10 +664,7 @@ class FormatDispatcher {
      * @return bool
      */
     public function pass_enabled(int $post_id): bool {
-        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
-        $default = (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
-
-        return (bool) apply_filters('meta_conductor_format_pass_enabled', $default, $post_id);
+        return (bool) apply_filters('meta_conductor_format_pass_enabled', TermDispatcher::reapply_enabled($post_id), $post_id);
     }
 
     /**

@@ -22,6 +22,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **The rule owns every term its actions name.** Each time it runs on a post it adds the terms of the active actions and removes the others, whoever applied them.
 - **Its taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched. A post that leaves the filters now keeps what it holds, as a post that leaves the rule's *Post status* limit does.
 - **The collision check no longer pairs two date rules that read every date from different post fields**, even when they name the same term.
+- **ACF field writes now reach rules directly, without a separate write queue** (FW-42). A rule's own ACF write no longer causes a second full pass over the same post at the end of the request. A bare `update_field()` is now picked up by the next save in the same request, not only at its end. A field copy into a bidirectional ACF relationship field now runs the rules of the posts on the other side, whose reverse field ACF rewrites; before, that write provoked nothing. The `meta_conductor_acf_reapply_enabled` filter works as before.
 
 ### Fixed
 

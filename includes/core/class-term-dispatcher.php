@@ -42,8 +42,8 @@ if (!defined('ABSPATH')) {
  *      runs one pass for it. A write to a DIFFERENT entity during a pass (a
  *      child post, a related post) enqueues that entity, drained in the same
  *      flush — which is how cross-entity effects still happen without nesting.
- *      This generalises the claim/pending/flush mechanism `AcfWriteQueue`
- *      already runs for ACF writes.
+ *      ACF field writes reach it as one more trigger (`acf/update_value`); the
+ *      separate ACF write queue that used to feed it was folded in (FW-42).
  *   3. The LOCK is pass-scoped and keyed (entity, effect kind). It suppresses
  *      cascade: a rule's own write must not re-enter the pass it is inside.
  *
@@ -113,14 +113,7 @@ class TermDispatcher {
     /** The effect kind this dispatcher owns. One dispatcher per kind (#64). */
     public const KIND = OptionRuleStorage::KIND_TERM;
 
-    /**
-     * Shutdown drain priority.
-     *
-     * MUST run after `AcfWriteQueue::flush` (registered at 10), which marks
-     * the posts behind bare `update_field()` writes dirty as it applies the
-     * handlers that still own their hooks. Draining first would leave those
-     * entities queued with nothing left to drain them.
-     */
+    /** Shutdown drain priority. */
     private const DRAIN_PRIORITY = 20;
 
     /**
@@ -279,9 +272,8 @@ class TermDispatcher {
      * pass at all (#62; propagation hooked it privately for this reason since
      * #47, and the gap was never propagation's alone); `save_post` covers a
      * save that touched no terms at all (a rule can key off post fields);
-     * `acf/save_post` covers the ACF editor path. Bare `update_field()` writes
-     * fire none of these and reach the queue through `AcfWriteQueue`, which
-     * marks them dirty as it flushes.
+     * `acf/save_post` covers the ACF editor path; `acf/update_value` covers
+     * every ACF write that fires no save at all (see on_acf_update_value()).
      */
     public function register(): void {
         self::$instance = $this;
@@ -290,6 +282,8 @@ class TermDispatcher {
         add_action('deleted_term_relationships', [$this, 'on_terms_deleted'], 10, 3);
         add_action('save_post', [$this, 'on_save_post'], 10, 1);
         add_action('acf/save_post', [$this, 'on_acf_save_post'], 10, 1);
+        // Max priority, so the mark sees every write whatever other filters do.
+        add_filter('acf/update_value', [$this, 'on_acf_update_value'], PHP_INT_MAX, 3);
 
         // Editor-visible drain, then the guaranteed one. Both call the same
         // drain; the queue is what makes the pair produce one pass, not two.
@@ -348,6 +342,53 @@ class TermDispatcher {
      */
     public function on_acf_save_post($post_id): void {
         $this->mark_dirty($post_id);
+    }
+
+    /**
+     * Trigger: any ACF field write (#42, folded in by FW-42). A pass-through
+     * filter: the value is returned untouched and never inspected.
+     *
+     * The one door the save family leaves open. Admin Columns Pro v7 inline
+     * and bulk edits, a bare `update_field()` (custom code, WP-CLI, cron) and
+     * REST writes to an ACF field fire `acf/update_value` and nothing else, so
+     * without this the field changes, no pass runs and the post keeps stale
+     * terms with no warning.
+     *
+     * - PRE-WRITE, SO MARK ONLY. The filter fires before the value lands; the
+     *   pass happens at a drain, after it has. No drain fires inside this
+     *   filter, so the pass never reads the old value.
+     * - GATE ON THE TARGET, NEVER THE FIELD TYPE. A positive integer excludes
+     *   ACF's `options` / `user_N` / `term_N` targets; the rules key off
+     *   relationship, post-object, taxonomy and plain-text fields, so any type
+     *   filter would reopen a smaller version of #42.
+     * - THE OFF SWITCH IS CONSULTED AT WRITE TIME TOO. `pass_enabled()` gates
+     *   the pass, but a caller that holds `meta_conductor_acf_reapply_enabled`
+     *   false only around its own `update_field()` (the fixture seeder, a
+     *   sweep's put-back) means "this write provokes nothing"; checked only at
+     *   the drain, the mark would outlive the filter and pass at shutdown.
+     *   Imports stand down by default; reconcile with Apply to Existing Posts.
+     * - A PASS'S OWN ECHO IS DROPPED BY THE LOCK, for both kinds. `mark_dirty()`
+     *   checks the term lock; the format lock is checked here, because only an
+     *   ACF write is a format pass's echo (its post-row write raises
+     *   `save_post`, which is a real change and must be heard). A write to a
+     *   DIFFERENT post (ACF's bidirectional reverse field) holds no lock and
+     *   marks normally.
+     *
+     * @param mixed $value   Value being written (returned unchanged).
+     * @param mixed $post_id ACF target: a post ID or a pseudo-target.
+     * @param mixed $field   ACF field array (unused: type is not filtered).
+     * @return mixed
+     */
+    public function on_acf_update_value($value, $post_id = 0, $field = []) {
+        $id = is_numeric($post_id) ? (int) $post_id : 0;
+        if ($id <= 0 || self::pass_active($id, FormatDispatcher::KIND)) {
+            return $value;
+        }
+        if (self::reapply_enabled($id)) {
+            $this->mark_dirty($id);
+        }
+
+        return $value;
     }
 
     /**
@@ -436,9 +477,9 @@ class TermDispatcher {
      * For callers that build a response before `shutdown` and would otherwise
      * render pre-pass state — the Admin Columns v7 inline edit is the one that
      * exists today. Drops the entity from the queue first so the drain cannot
-     * pass it a second time; the unset is inside the same guard for the reason
-     * `AcfWriteQueue::flush_post` documents (a re-entrant call must leave the
-     * entity queued, not consume it without running).
+     * pass it a second time. The unset is inside the guard: outside it, a
+     * re-entrant call would consume the entity without running it, leaving it
+     * neither passed nor queued (architecture.md invariant 14).
      *
      * @param int $post_id Entity to pass over.
      * @return int Rules that changed the entity.
@@ -626,9 +667,8 @@ class TermDispatcher {
     /**
      * Whether a pass may run for this entity. THE authoritative off switch.
      *
-     * It sits on `run_pass()` — the choke point every provocation funnels
-     * through — for the reason `AcfWriteQueue::apply()` documents about its own
-     * gate: gating the triggers instead would leave the direct entry points
+     * It sits on `run_pass()`, the choke point every provocation funnels
+     * through: gating the triggers instead would leave the direct entry points
      * (`drain_post()` from the Admin Columns bridge, `run_pass()` from bulk
      * apply) executing regardless, which is exactly what an admin is reaching
      * for while diagnosing something else.
@@ -657,10 +697,23 @@ class TermDispatcher {
      * @return bool
      */
     public function pass_enabled(int $post_id): bool {
-        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
-        $default = (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
+        return (bool) apply_filters('meta_conductor_term_pass_enabled', self::reapply_enabled($post_id), $post_id);
+    }
 
-        return (bool) apply_filters('meta_conductor_term_pass_enabled', $default, $post_id);
+    /**
+     * The established "do not recompute rules for this post" switch, read in
+     * ONE place by both passes' `pass_enabled()` and by the ACF write trigger.
+     * Imports stand down by default; `meta_conductor_acf_reapply_enabled`
+     * overrides that either way. Callers hand it a real post ID, never one of
+     * ACF's pseudo-targets.
+     *
+     * @param int $post_id Post a pass or a mark is about to happen for.
+     * @return bool
+     */
+    public static function reapply_enabled(int $post_id): bool {
+        $default = !(defined('WP_IMPORTING') && WP_IMPORTING);
+
+        return (bool) apply_filters('meta_conductor_acf_reapply_enabled', $default, $post_id);
     }
 
     /**
