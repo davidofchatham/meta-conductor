@@ -169,6 +169,11 @@ foreach ( $mc_manifest['posts'] as $mc_slug => $mc_def ) {
 		'post_title'  => $mc_def['post_title'],
 		'post_status' => $mc_def['post_status'] ?? 'publish',
 	);
+	if ( isset( $mc_def['post_date'] ) ) {
+		// Both: an update keeps the old GMT date unless it is passed.
+		$mc_args['post_date']     = $mc_def['post_date'];
+		$mc_args['post_date_gmt'] = get_gmt_from_date( $mc_def['post_date'] );
+	}
 	if ( isset( $mc_def['parent'] ) ) {
 		if ( ! isset( $mc_post_ids[ $mc_def['parent'] ] ) ) {
 			WP_CLI::warning( "post {$mc_slug}: parent {$mc_def['parent']} not yet seeded — check manifest order" );

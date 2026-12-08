@@ -12,7 +12,7 @@
 
 return array(
 	'blueprint'   => 'mc-rules',
-	'version'     => 21, // 21: three item-piecal-* subjects carrying Pie Calendar's event meta as raw post meta, in the shapes its two save paths store (FW-3 07); the plugin itself is not needed. 20: date-window rows name their term through a `during` action (FW-3 03). 19: `uses` — the core-structures structures this blueprint reads (FW-27); no seeded data changes. 18: the seeded field_from_related_post row carries no `name` (the Rule name control is gone; its title is assembled). 17: a DISABLED field_from_related_post row (inert in every other sweep; it shows the type in the Auto-Set tab and gives the round-trip sweeps a persisted row). 16: mc_peer_sections, a same-type ACF-bidirectional field on mc_section (FW-5 09); no seeded data changes. 15: group_mc_copy_group (mc_section) for FW-5 group mode; no seeded data changes. 14: group_mc_copy_fields (mc_section) for the FW-5 copy rule; no seeded data changes. 13: the ACF-reference rows are terms_from_related_post with relationship=acf and a claim in place of keep_in_sync (FW-61 04). 12: propagation baseline is now terms_from_related_post with relationship=parent (FW-61 03). 11: Term count limit baseline (disabled, non-default max_terms/per_level so a round-trip drop shows). 10: title_slug fixture rule uses the slug_escalation ladder (FW-51 02). 9: hierarchical mc_flat type + two parent/child pairs for the flat-URL sweep (FW-51). 8: roster-style repeater mc_cf_roster in group_mc_computed_fields (FW-4 06 row targets). 7: Computed field rule (FW-4) — group_mc_computed_fields (text sources, text + wysiwyg targets), the item-computed subject, and a field_from_pattern baseline. 6: ACF field-identity decoy (#25) — group_mc_decoy_fields declares a SECOND `mc_related_items` relationship field on mc_section, pointing at a different target post type, so bare-name resolution is provably wrong and key resolution provably right. 5: related_post_terms reverse-field coverage — explicit reverse (mc_parent_section, tier 1) on the existing rule + a native-bidi pair (mc_bidi_items/mc_bidi_sections on section-bidi/item-bidi, mc_flag, tier 2) for the #43 dependent-end sever. 4: section-child independent term moved native→ACF field (both channels agree; propagation ACF-merge no longer clobbers it). 3: item-solo-a/b clobber-free subjects. 2: composes_on two-key shape. 1: initial.
+	'version'     => 22, // 22: item-alpha carries a seeded topic (ACF, both stores) and a pinned post_date with a single-digit month and day, so sweep-59-behaviour no longer depends on what an earlier sweep left. 21: three item-piecal-* subjects carrying Pie Calendar's event meta as raw post meta, in the shapes its two save paths store (FW-3 07); the plugin itself is not needed. 20: date-window rows name their term through a `during` action (FW-3 03). 19: `uses` — the core-structures structures this blueprint reads (FW-27); no seeded data changes. 18: the seeded field_from_related_post row carries no `name` (the Rule name control is gone; its title is assembled). 17: a DISABLED field_from_related_post row (inert in every other sweep; it shows the type in the Auto-Set tab and gives the round-trip sweeps a persisted row). 16: mc_peer_sections, a same-type ACF-bidirectional field on mc_section (FW-5 09); no seeded data changes. 15: group_mc_copy_group (mc_section) for FW-5 group mode; no seeded data changes. 14: group_mc_copy_fields (mc_section) for the FW-5 copy rule; no seeded data changes. 13: the ACF-reference rows are terms_from_related_post with relationship=acf and a claim in place of keep_in_sync (FW-61 04). 12: propagation baseline is now terms_from_related_post with relationship=parent (FW-61 03). 11: Term count limit baseline (disabled, non-default max_terms/per_level so a round-trip drop shows). 10: title_slug fixture rule uses the slug_escalation ladder (FW-51 02). 9: hierarchical mc_flat type + two parent/child pairs for the flat-URL sweep (FW-51). 8: roster-style repeater mc_cf_roster in group_mc_computed_fields (FW-4 06 row targets). 7: Computed field rule (FW-4) — group_mc_computed_fields (text sources, text + wysiwyg targets), the item-computed subject, and a field_from_pattern baseline. 6: ACF field-identity decoy (#25) — group_mc_decoy_fields declares a SECOND `mc_related_items` relationship field on mc_section, pointing at a different target post type, so bare-name resolution is provably wrong and key resolution provably right. 5: related_post_terms reverse-field coverage — explicit reverse (mc_parent_section, tier 1) on the existing rule + a native-bidi pair (mc_bidi_items/mc_bidi_sections on section-bidi/item-bidi, mc_flag, tier 2) for the #43 dependent-end sever. 4: section-child independent term moved native→ACF field (both channels agree; propagation ACF-merge no longer clobbers it). 3: item-solo-a/b clobber-free subjects. 2: composes_on two-key shape. 1: initial.
 	// Family-standard shape — matches layout-states and view-structures.
 	// bin/seed-all.sh --only builds its dependency graph from this.
 	'composes_on' => array(
@@ -59,12 +59,13 @@ return array(
 	// mc_section — hierarchical CPT: propagation chains + relationship holder.
 	// 'parent' = fixture slug (post_parent), resolved at seed.
 	'posts' => array(
-		// Clean-slate scenario subjects (no seeded terms — sweeps assign).
+		// Clean-slate scenario subjects (sweeps assign terms; alpha's one seeded
+		// topic is in post_fields).
 		// alpha/beta are referenced by section-holder's relationship field, so a
 		// live related_post_terms rule PUSHES the holder's terms onto them on any
 		// term edit (keep_in_sync source). Use them for related_post_terms and
 		// interaction sweeps, NOT for isolated single-handler sweeps.
-		'item-alpha' => array( 'post_type' => 'mc_item', 'post_name' => 'mc-item-alpha', 'post_title' => 'MC Item Alpha' ),
+		'item-alpha' => array( 'post_type' => 'mc_item', 'post_name' => 'mc-item-alpha', 'post_title' => 'MC Item Alpha', 'post_date' => '2026-03-04 09:00:00' ),
 		'item-beta'  => array( 'post_type' => 'mc_item', 'post_name' => 'mc-item-beta', 'post_title' => 'MC Item Beta' ),
 
 		// Push-free subjects: referenced by NO holder, carry NO seeded terms — so
@@ -150,6 +151,8 @@ return array(
 		'item-alpha'     => array(
 			'mc_event_date'     => '20300315',              // title_slug {meta:} token
 			'mc_parent_section' => array( 'section-holder' ), // tier-1 reverse (see below)
+			// A term for sweep-59-behaviour's {term:} tokens to resolve.
+			'mc_topics'         => array( '{TERM:topic-coastal}' ),
 		),
 		'item-computed'  => array( 'mc_cf_first' => 'Ada', 'mc_cf_last' => 'Lovelace' ),
 		'item-slug-a'    => array( 'mc_event_date' => '20300401' ),
