@@ -7,30 +7,38 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Highlights
+
+- **Breaking:** *Set terms from a date window* is now *Set terms from dates*. Existing date rules do nothing until you add an action to each one. *(Changed)*
+- A date rule can apply different terms before, during and after its window, with dates typed on the rule or read from each post. Posts change over without being saved. *(Added)*
+- A date rule owns every term its actions name: it removes inactive ones from posts it covers, even terms added by hand. *(Changed)*
+- *Apply to Existing Posts* and the date sweep no longer stall on large trees of posts. *(Fixed)*
+- Deleting the plugin now cleans up after itself, with an option to delete all its data. *(Added, Fixed)*
+
 ### Added
 
-- **Before, during and after.** A *Set terms from dates* rule can apply different terms before its window, during it and after it, from one list of actions.
-- **Dates from each post.** A start or end can be typed on the rule, with an optional time of day, or read from each post's ACF date or date-time field or from a meta key. All dates and times are in the site timezone.
-- **Near-boundary actions and *Supersedes*.** Four more action slots apply a term shortly before or after the start or the end, by a number of minutes, hours or days. *Supersedes* lets one action remove another's term while it is active, so *Starting soon* can displace *Upcoming*.
-- **Missing dates, all-day posts and presets.** *Missing date handling* either uses the one date alone or fills in the other from a duration. An all-day meta key makes both dates cover whole days. The *Pie Calendar* source preset reads that plugin's start, end, all-day and event values; other calendar plugins can register one through the `meta_conductor_temporal_source_presets` filter.
-- **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) within the same time limit as the Apply page, and a follow-up run a minute later continues.
+- **A fuller *Set terms from dates* rule.**
+  - **Before, during and after.** A rule can apply different terms before its window, during it and after it, from one list of actions.
+  - **Dates from each post.** A start or end can be typed on the rule, with an optional time of day, or read from each post's ACF date or date-time field or from a meta key. All dates and times are in the site timezone.
+  - **Near-boundary actions and *Supersedes*.** Four more action slots apply a term shortly before or after the start or the end, by a number of minutes, hours or days. *Supersedes* lets one action remove another's term while it is active, so *Starting soon* can displace *Upcoming*.
+  - **Missing dates, all-day posts and presets.** *Missing date handling* either uses the one date alone or fills in the other from a duration. An all-day meta key makes both dates cover whole days. The *Pie Calendar* source preset reads that plugin's start, end, all-day and event values; other calendar plugins can register one through the `meta_conductor_temporal_source_presets` filter.
+  - **Posts change phase without a save.** The rule has its own hourly and daily sweep, which catches a window opening as well as closing. A run handles a capped number of posts (filter `meta_conductor_temporal_sweep_cap`, default 200) within the same time limit as the Apply page, and a follow-up run a minute later continues.
 - **Delete all data when the plugin is deleted.** A new *Uninstall* section on the General tab, off by default. On, deleting the plugin removes every rule, every other plugin option (including the update checker's) and the plugin's post meta (`_bws_auto_terms`, `_bws_raw_title`, `_bws_applied_title`). Terms and titles already written to posts stay. On multisite only the main site is cleaned.
 
 ### Changed
 
 - **Breaking: *Set terms from a date window* is now *Set terms from dates*, and existing rules need their terms re-entered.** The single target term is replaced by *Actions*. A saved rule keeps its dates but has no actions, so it does nothing until you add one; a *During the window* action gives the old effect, and *Apply to Existing Posts* brings posts already inside or past a window up to date. Nothing is converted. See the upgrade note in readme.txt.
-- **The rule owns every term its actions name.** Each time it runs on a post it adds the terms of the active actions and removes the others, whoever applied them.
-- **Its taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched. A post that leaves the filters now keeps what it holds, as a post that leaves the rule's *Post status* limit does.
-- **The collision check no longer pairs two date rules that read every date from different post fields**, even when they name the same term.
+  - **The rule owns every term its actions name.** Each time it runs on a post it adds the terms of the active actions and removes the others, whoever applied them.
+  - **Its taxonomy and term filters now limit removal as well as apply.** A post outside the filters is never touched by the rule. Before, the rule added its term only to posts inside the filters but removed it from every post once the window closed, whether or not the post ever matched. A post that leaves the filters now keeps what it holds, as a post that leaves the rule's *Post status* limit does.
+  - **The collision check no longer pairs two date rules that read every date from different post fields**, even when they name the same term.
 - **ACF field writes now reach rules directly, without a separate write queue** (FW-42). A rule's own ACF write no longer causes a second full pass over the same post at the end of the request. A bare `update_field()` is now picked up by the next save in the same request, not only at its end. A field copy into a bidirectional ACF relationship field now runs the rules of the posts on the other side, whose reverse field ACF rewrites; before, that write provoked nothing. The `meta_conductor_acf_reapply_enabled` filter works as before.
 
 ### Fixed
 
 - **A large tree of posts no longer stalls *Apply to Existing Posts* or the date sweep** (#99). Children and other dependents a post updates now count against the run's time limit. Before, they all ran after the time limit was checked, so a rule over many parents with many children could hit PHP's own limit before saving progress. *Continue* then restarted from the first post, and the sweep repeated the same window every run. The Apply report can now show a post as unchanged when an earlier post's update already reached it.
+- **A date rule with an invalid window does nothing.** If a typed date is not a real date, or a typed start is not before its typed end, the rule neither adds nor removes any term, on save or in a sweep. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it.
 - **The settings page is no longer built on every AJAX and REST request.** Heartbeats, front-end AJAX and the block editor's REST calls loaded every term of every public taxonomy. Only wp-admin page loads and the plugin's own REST routes build it now. (#100)
 - **Deleting the plugin now cleans up after it** (#97). The uninstall routine was never wired up, so a deleted plugin left everything in the database. It now always clears its scheduled events, its activation notices, its caches and its leftover tables. Rules and settings stay unless *Delete all data when the plugin is deleted* is on, so a delete-and-reinstall keeps them by default.
-- **An impossible date-time written as `YYYY-MM-DDTHH:MM` (with or without seconds) no longer rolls over to a later date.** A value such as `2026-02-30T10:00` now reads as no date, so a date token over it renders empty. Before, it rendered as 2 March. No stored shape changes.
-- **A date rule with an incomplete or invalid window does nothing.** If a typed date is missing or is not a real date, or a typed start is not before its typed end, the rule neither adds nor removes any term, on save or in a sweep. Before, an unreadable start date removed the term from every post the rule covered, an unreadable end date kept adding it forever, and a reversed window removed it. The editor already requires a typed date, so a missing one comes only from a hand-written or imported rule.
 
 ## [0.12.0] — 2026-11-19
 
