@@ -172,9 +172,9 @@ foreach (['term' => ['taxonomy', 'trigger_term_id'], 'taxonomy' => ['term', 'tri
         continue;
     }
     $flipped = RepeaterField::sanitize([array_merge($src, ['trigger_type' => $to])], $field['args'])[0] ?? [];
-    $note("flip trigger $from→$to drops '$gone'", !array_key_exists($gone, $flipped));
+    $note("flip trigger {$from}→{$to} drops '$gone'", !array_key_exists($gone, $flipped));
     foreach (['type', 'enabled', 'target_term_id', 'bidirectional'] as $kept) {
-        $note("flip trigger $from→$to keeps '$kept'", array_key_exists($kept, $flipped) || !array_key_exists($kept, $src));
+        $note("flip trigger {$from}→{$to} keeps '$kept'", array_key_exists($kept, $flipped) || !array_key_exists($kept, $src));
     }
 }
 
