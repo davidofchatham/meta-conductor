@@ -136,6 +136,8 @@ switch ( $step ) {
 			update_field( 'field_mc_related_items', array(), $holder );
 		}
 		wp_update_post( array( 'ID' => $holder, 'post_status' => 'draft' ) );
+		// Both stores: the rule reads the ACF mirror too.
+		update_field( 'mc_topics', array( $coastal ), $holder );
 		wp_set_object_terms( $holder, array( $coastal ), 'mc_topic' );
 		mc67ps_dispatcher()->drain();
 
