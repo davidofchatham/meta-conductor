@@ -36,6 +36,13 @@ jobs:
             exit 1
           fi
 
+      - name: Verify no @since Unreleased remains
+        run: |
+          if grep -rn '@since Unreleased' --include=*.php includes meta-conductor.php autoload.php uninstall.php; then
+            echo "::error::Replace each @since Unreleased with ${{ steps.ver.outputs.version }} before tagging (docs/releasing.md)."
+            exit 1
+          fi
+
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
           php-version: '8.1'

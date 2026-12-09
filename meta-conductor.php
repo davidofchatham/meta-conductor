@@ -240,8 +240,9 @@ if (!function_exists('bws_meta_manager_init')) {
 	/**
 	 * Check for plugin updates and migrations.
 	 *
-	 * Tracks the installed version under `bws_meta_conductor_version`. Add
-	 * version_compare branches here when shipping schema changes.
+	 * Tracks the installed version under `bws_meta_conductor_version`. A data
+	 * migration gates on the data (its class's run() check or a schema flag),
+	 * never on a version compare: a dev build may not bump the version.
 	 */
 	function bws_taxonomy_manager_check_version() {
 		$current_version = get_option('bws_meta_conductor_version');
