@@ -1,6 +1,19 @@
 # Coding standards
 
-Read before writing code and again at review time by the standards reviewer, on top of `CONTEXT.md` and `docs/architecture.md`. It is an index, not a second rulebook: a rule with an owner is listed here as the consequence a reviewer checks, with a pointer to the owner, and the rule's own text stays there. Written out in full are the code-comment rule, the rules that have no other public home, and the judgment checks that no harness can run.
+Read before writing code and again at review time by the standards reviewer, on top of `CONTEXT.md` and `docs/architecture.md`. It is an index, not a second rulebook: a rule with an owner is listed here as the consequence a reviewer checks, with a pointer to the owner, and the rule's own text stays there. Written out in full are the code-comment rule, the rules that have no other home, and the judgment checks that no harness can run.
+
+## Text style
+
+Owned outside this repo by the maintainer and copied here verbatim, so edit no line of the list. Check each against the diff.
+
+- Prose in a changed file is one paragraph per line, as are GitHub issue and PR bodies and comments. Table rows and list items keep one line each, and code blocks stay as written. Commit messages, code comments, and docblocks stay wrapped, in the file's existing style or else the language's usual one.
+- All prose (docs, comments, commit messages), and every new or renamed identifier, uses American English.
+- A list of three or more uses the Oxford comma, in "and" and "or" lists alike.
+- New or changed user-facing prose (README, docs, admin help text, and CHANGELOG copy) does not use the em dash as sentence punctuation. Code comments, commit bodies, and PR bodies are exempt.
+- "&" appears only in Title Case or ALL CAPS text; sentence case writes "and".
+- These rules apply to text being written or edited anyway; untouched lines are not rewritten for style unless asked.
+
+In this repo, `readme.txt` and the Wireframe field labels and descriptions also count as user-facing prose.
 
 ## Rules owned elsewhere
 
@@ -12,13 +25,8 @@ Check each against the diff. The owner decides what the rule says.
 | Every cited id carries its marker: `FW-n`, `#n`, or `<feature-slug>/NN`. A bare integer is a defect. | `docs/agents/issue-tracker.md`, "Never a bare integer" |
 | A committed file never cites a `.scratch/` path. A live plan is cited through its `FW-N` row. | `docs/agents/issue-tracker.md`; `scripts/check-private-citations.sh` |
 | A changed `docs/future-work.md` row states progress in a few sentences naming what shipped and in which version, never a per-slice build narrative. | `docs/future-work.md` §Progress, not status |
-| Markdown prose in a changed file is one paragraph per line. Table rows, list items, and code blocks keep their own lines. Commit messages stay wrapped. | None in this repo; stated here as the maintainer's standing preference |
-| New prose, and every new or renamed identifier, uses American spelling. | None in this repo; stated here as the maintainer's standing preference |
-| A list of three or more in prose uses the Oxford (serial) comma, in "and" and "or" lists alike. | None in this repo; stated here as the maintainer's standing preference |
-| New or changed user-facing prose (README, `readme.txt`, doc prose, admin help text, and CHANGELOG copy) does not use the em dash as sentence punctuation. Restructure with a semicolon, a comma, "since" or "because", or two sentences. Code comments, PHPDoc, commit and PR bodies, and issue text are not held to it, and existing lines are not rewritten for it. | None in this repo; stated here as the maintainer's standing preference |
-| "&" appears only in Title Case or ALL CAPS text; sentence case writes "and". | None in this repo; stated here as the maintainer's standing preference |
 
-## Rules with no other public home
+## Rules with no other home
 
 ### New code says `@since Unreleased`
 
@@ -55,6 +63,10 @@ It says what changes for the person running the plugin, in the Keep a Changelog 
 ### A change to a shared helper is checked at every function that uses it
 
 Follow a changed helper, trait method, config key, or constant into each function that reads it, not only the call site the issue names. A caller the change reaches by a path the issue never mentions is where the regression shows up. Base-class primitives live in the `TermOperations` and `AcfBridge` traits, so grep their files, not only the base class.
+
+### A change to how an entity is marked dirty is checked on every route it arrives by
+
+Name each provocation that reaches the changed code and check them all: a post save, a term edit (including `wp_remove_object_terms()`, which fires only `deleted_term_relationships`), a bare ACF write, a captured relationship sever, a bulk Apply, and the cron sweep. A change that works on save and misses a bare ACF write or a sever is the usual miss. Owner of the routes: `docs/architecture.md` invariant 17.
 
 ### A claim about runtime behavior rests on a measurement or an assertion
 
