@@ -406,6 +406,20 @@ Open: whether one rule takes several windows or rules sharing a term combine the
 
 Blocked by: —  •  Interacts with: FW-3 (closed)
 
+#### FW-83 — Computed fields and names on terms
+
+Run the computed-field and title rules on a taxonomy term, reading the term's own fields as tokens, so a term can carry values built from parts. The motivating case is a people taxonomy whose terms store `prefix`, `given_names`, `surname` and `suffix`, with the term name built as `{prefix} {given_names} {surname}, {suffix}` and a sort field as `{surname}, {prefix} {given_names}, {suffix}`.
+
+Axes: basis **intrinsic** (the term's own fields), effect target **field** (term meta, and the term name), jurisdiction the named field, claim owning.
+
+Detail home: none yet. [architecture.md](architecture.md) → *The relationship module* for the entity-kind gap.
+
+Progress: Not started. Raised 2026-12-09. Today the dispatcher's `mark_dirty()` drops anything that is not a post ID, and the format pass runs on posts only.
+
+Open: which hook starts a term's pass (`created_term` / `edited_term`, and ACF's term field save); whether the term name is written as a title rule or a field rule; what a slug rule means for a term, whose slug is its archive URL; how token resolution reads term meta where it reads post meta today.
+
+Blocked by: —  •  Interacts with: FW-65
+
 ### Correctness, Consistency, Architecture
 
 Nothing new for an author. Code or behavior that works but is wrong-shaped: an inconsistency between two surfaces, a dead surface, a seam in the wrong place, or a cost paid on every save. Most of the refactor rows are candidates the 2026-09-24 architecture review (`.scratch/plans/architecture-review-2026-09-24.html`) left out of FW-39.
