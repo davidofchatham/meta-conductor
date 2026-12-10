@@ -133,10 +133,6 @@ Rules now run as two ordered lists driven by a central dispatcher, instead of ea
 
 Full detail, including the two post-status corrections and the storage migration, is in CHANGELOG.md.
 
-== Changelog ==
-
-See CHANGELOG.md in the plugin directory for the full release log.
-
 == Upgrade Notice ==
 
 = 0.13.0 =

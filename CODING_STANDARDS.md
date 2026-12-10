@@ -25,6 +25,8 @@ Check each against the diff. The owner decides what the rule says.
 | Every cited id carries its marker: `FW-n`, `#n`, or `<feature-slug>/NN`. A bare integer is a defect. | `docs/agents/issue-tracker.md`, "Never a bare integer" |
 | A committed file never cites a `.scratch/` path. A live plan is cited through its `FW-N` row. | `docs/agents/issue-tracker.md`; `scripts/check-private-citations.sh` |
 | A changed `docs/future-work.md` row states progress in a few sentences naming what shipped and in which version, never a per-slice build narrative. | `docs/future-work.md` §Progress, not status |
+| `[Unreleased]` in `CHANGELOG.md` is the difference from the last release, not a work log. | `docs/releasing.md` §Changelog |
+| New code says `@since Unreleased`. | §New code says `@since Unreleased`, below |
 
 ## Rules with no other home
 

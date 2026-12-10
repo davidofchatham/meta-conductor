@@ -4,44 +4,38 @@ name: Release
 # whenever a v* tag is pushed. The ZIP is the asset Plugin Update Checker pulls
 # (release-assets mode), so its folder structure and version must be exact:
 #   - ZIP root dir = meta-conductor/  (WP extracts to wp-content/plugins/meta-conductor)
-#   - asset name   = meta-conductor.zip
-#   - plugin header Version: must equal the tag (minus the leading v)
+#   - asset name   = meta-conductor-<version>.zip
+#   - every stated version must equal the tag (scripts/check-release.sh)
 
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to (re)build a release for'
+        required: true
+        type: string
 
 permissions:
-  contents: write   # required for gh release create / asset upload
+  contents: write   # required to create the Release and upload the asset
 
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
-      - name: Checkout (full history for the tag)
+      - name: Checkout the tag
         uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
 
-      - name: Derive version from tag
-        id: ver
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Verify plugin header matches tag
-        run: |
-          header_version=$(grep -m1 -oP '^\s*\*\s*Version:\s*\K[0-9][^\s]*' meta-conductor.php)
-          echo "Tag version:    ${{ steps.ver.outputs.version }}"
-          echo "Header version: ${header_version}"
-          if [ "${header_version}" != "${{ steps.ver.outputs.version }}" ]; then
-            echo "::error::Plugin header Version (${header_version}) does not match tag (${{ steps.ver.outputs.version }}). Bump the header before tagging."
-            exit 1
-          fi
-
-      - name: Verify no @since Unreleased remains
-        run: |
-          if grep -rn '@since Unreleased' --include=*.php includes meta-conductor.php autoload.php uninstall.php; then
-            echo "::error::Replace each @since Unreleased with ${{ steps.ver.outputs.version }} before tagging (docs/releasing.md)."
-            exit 1
-          fi
+      # Refuses a tag whose versions or changelog are not ready, and writes the
+      # release body from the version's CHANGELOG.md section.
+      - name: Check the tag and write the release notes
+        run: bash scripts/check-release.sh "$TAG" "$RUNNER_TEMP/release-notes.md"
 
       - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -51,24 +45,45 @@ jobs:
       - name: Run the static gates
         run: bash scripts/run-static-gates.sh
 
+      - name: No committed file cites a private path
+        run: bash scripts/check-private-citations.sh
+
       - name: Build distribution ZIP
         run: |
           # git archive honors .gitattributes export-ignore, so dev-only files
           # are dropped and only committed runtime files ship. Prefix sets the
           # extracted folder name to meta-conductor/ (NOT versioned); the version
           # lives only in the asset filename below.
-          zip_name="meta-conductor-${{ steps.ver.outputs.version }}.zip"
+          zip_name="meta-conductor-${TAG#v}.zip"
           echo "zip_name=${zip_name}" >> "$GITHUB_ENV"
+          echo "version=${TAG#v}" >> "$GITHUB_ENV"
           git archive --format=zip --prefix=meta-conductor/ \
-            -o "${zip_name}" "${GITHUB_REF_NAME}"
-          echo "--- archive contents (top level) ---"
-          unzip -l "${zip_name}" | grep 'meta-conductor/[^/]*/\?$' || true
+            -o "${zip_name}" "$TAG"
+
+      - name: Verify zip contents
+        run: |
+          list=$(unzip -Z1 "$zip_name")
+          failed=0
+          for path in meta-conductor.php autoload.php uninstall.php readme.txt LICENSE \
+            vendor/autoload.php \
+            libs/plugin-update-checker/load-v5p7.php \
+            libs/plugin-update-checker/vendor/PucReadmeParser.php \
+            libs/plugin-update-checker/vendor/Parsedown.php; do
+            grep -qxF "meta-conductor/$path" <<< "$list" || { echo "::error::Zip is missing $path"; failed=1; }
+          done
+          if grep -vE '^meta-conductor/' <<< "$list"; then
+            echo "::error::Zip has entries outside meta-conductor/"; failed=1
+          fi
+          if grep -E '^meta-conductor/(\.|(debug|docs|plugins-to-integrate|scripts|tests|tools)/|(CLAUDE\.md|CODING_STANDARDS\.md|CONTEXT\.md|composer\.(json|lock))$)' <<< "$list"; then
+            echo "::error::Zip has dev files"; failed=1
+          fi
+          exit "$failed"
 
       - name: Create release and upload asset
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            "${zip_name}" \
-            --title "Meta Conductor ${{ steps.ver.outputs.version }}" \
-            --generate-notes
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Meta Conductor ${{ env.version }}
+          files: ${{ env.zip_name }}
+          body_path: ${{ runner.temp }}/release-notes.md
+          fail_on_unmatched_files: true
