@@ -32,7 +32,7 @@ same "$main header Version" "$(first 's/^[[:space:]*]*Version:[[:space:]]*([^[:s
 # Every *_VERSION constant the main file defines is read as the plugin's own.
 while IFS= read -r found; do
 	[ -z "$found" ] || same "$main version constant" "$found"
-done <<< "$(tr -d '\r' < "$main" | sed -nE "s/.*define\([[:space:]]*'[A-Z0-9_]*_VERSION'[[:space:]]*,[[:space:]]*'([^']*)'.*/\1/p")"
+done <<< "$(tr -d '\r' < "$main" | sed -nE "s/.*define\([[:space:]]*['\"][A-Z0-9_]*_VERSION['\"][[:space:]]*,[[:space:]]*['\"]([^'\"]*)['\"].*/\1/p")"
 
 if [ -f readme.txt ]; then
 	same "readme.txt Stable tag" "$(first 's/^Stable tag:[[:space:]]*([^[:space:]]+).*/\1/p' readme.txt)"
@@ -51,14 +51,18 @@ fi
 
 if [ -f CHANGELOG.md ]; then
 	tr -d '\r' < CHANGELOG.md \
-		| awk -v h="## [$version] - " 'index($0, h) == 1 { f = 1; next } f && /^## / { exit } f' > "$notes"
-	grep -q '[^[:space:]]' "$notes" \
+		| awk -v h="## [$version] - " '
+			index($0, h) == 1 && substr($0, length(h) + 1) ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/ { f = 1; next }
+			f && /^## / { exit }
+			f && !/^\[[^]]+\]:/' > "$notes"
+	# Section names alone are not notes.
+	grep -qvE '^[[:space:]]*(###.*)?$' "$notes" \
 		|| fail "CHANGELOG.md has no '## [$version] - YYYY-MM-DD' section with text under it."
 else
 	fail "No CHANGELOG.md."
 fi
 
-left=$(git grep -n '@since Unreleased' -- '*.php' ':!libs' ':!vendor' ':!tests' ':!tools' ':!scripts')
+left=$(git grep -nE '@since[[:space:]]+Unreleased' -- '*.php' ':!libs' ':!vendor' ':!tests' ':!tools' ':!scripts')
 case $? in
 	0) fail "Replace each '@since Unreleased' with $version:"; printf '%s\n' "$left" ;;
 	1) ;;
