@@ -66,7 +66,7 @@ jobs:
           failed=0
           for path in meta-conductor.php autoload.php uninstall.php readme.txt LICENSE \
             vendor/autoload.php \
-            libs/plugin-update-checker/load-v5p7.php \
+            libs/plugin-update-checker/plugin-update-checker.php \
             libs/plugin-update-checker/vendor/PucReadmeParser.php \
             libs/plugin-update-checker/vendor/Parsedown.php; do
             grep -qxF "meta-conductor/$path" <<< "$list" || { echo "::error::Zip is missing $path"; failed=1; }

@@ -60,10 +60,10 @@ if (!function_exists('bws_meta_manager_init')) {
         // Plugin Update Checker — pulls updates from public GitHub releases.
         // Matches the release ZIP attached by .github/workflows/release.yml on each
         // `v*` tag. Slug must equal the installed plugin folder (meta-conductor).
-        if (file_exists(META_CONDUCTOR_PLUGIN_DIR . 'libs/plugin-update-checker/load-v5p7.php')) {
-            require_once META_CONDUCTOR_PLUGIN_DIR . 'libs/plugin-update-checker/load-v5p7.php';
+        if (file_exists(META_CONDUCTOR_PLUGIN_DIR . 'libs/plugin-update-checker/plugin-update-checker.php')) {
+            require_once META_CONDUCTOR_PLUGIN_DIR . 'libs/plugin-update-checker/plugin-update-checker.php';
 
-            $bws_mc_update_checker = \YahnisElsts\PluginUpdateChecker\v5\PucFactory::buildUpdateChecker(
+            $bws_mc_update_checker = \YahnisElsts\PluginUpdateChecker\v6\PucFactory::buildUpdateChecker(
                 'https://github.com/davidofchatham/meta-conductor/',
                 __FILE__,
                 'meta-conductor'
@@ -72,7 +72,9 @@ if (!function_exists('bws_meta_manager_init')) {
             // Use GitHub Releases (not branch tips) and the attached ZIP asset.
             // Asset filename is versioned (meta-conductor-X.Y.Z.zip), so match by
             // regex rather than relying on PUC's exact-name auto-picker.
-            $bws_mc_update_checker->getVcsApi()->enableReleaseAssets('/meta-conductor-[\d.]+\.zip/', \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\Api::REQUIRE_RELEASE_ASSETS);
+            // Constant read off the instance: a hard-coded v6pN namespace breaks on a library upgrade.
+            $bws_mc_api = $bws_mc_update_checker->getVcsApi();
+            $bws_mc_api->enableReleaseAssets('/meta-conductor-[\d.]+\.zip/', $bws_mc_api::REQUIRE_RELEASE_ASSETS);
         }
 
         // Wireframe bootstrap (Phase 2c pilot — runs alongside legacy UI until verified).
