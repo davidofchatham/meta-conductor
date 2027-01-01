@@ -13,6 +13,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Scheduled and pending child posts now follow their parent's terms.** When a parent post changed, only published, draft, and private children were updated, so a scheduled child could go live with a term its parent had lost.
 - **A slug pattern that comes out empty now leaves the post's slug alone.** In *replace* mode, a pattern such as `{parent:slug}` on a post with no parent replaced a hand-set slug with one built from the title. The post now keeps the slug it has, including one the rule wrote earlier. Slugs already replaced do not come back.
 - **Pending posts are no longer saved several extra times** when the person saving cannot publish and a rule sets the slug. The slug is set when the post is published.
+- **A title with a backslash no longer gets a title rule's text twice** when a field in the pattern changes.
 
 ## [0.13.0] — 2026-12-08
 

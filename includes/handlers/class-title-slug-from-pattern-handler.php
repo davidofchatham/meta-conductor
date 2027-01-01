@@ -139,12 +139,13 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         // so it is the same base the applier resolved.
         //
         // Both go through as_stored(), because the comparison they exist for is
-        // against a value read back OUT of the post row — see that method.
+        // against a value read back OUT of the post row — see that method — and
+        // are slashed, because update_post_meta() unslashes.
         if (!empty($rule['title_pattern']) && $this->pattern_uses_default_title($rule['title_pattern'])) {
             $default_title = $this->resolve_default_title($post_id, (object) $before, $rule,
                                                           new PostTokenSource($post_id, $before));
-            update_post_meta($post_id, '_bws_raw_title', $this->as_stored($default_title, $post_id));
-            update_post_meta($post_id, '_bws_applied_title', $this->as_stored($new_title, $post_id));
+            update_post_meta($post_id, '_bws_raw_title', wp_slash($this->as_stored($default_title, $post_id)));
+            update_post_meta($post_id, '_bws_applied_title', wp_slash($this->as_stored($new_title, $post_id)));
         }
     }
 
