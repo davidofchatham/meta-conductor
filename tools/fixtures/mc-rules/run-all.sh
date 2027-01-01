@@ -47,8 +47,8 @@ one() { local f=$1; shift; want "$f" || return 0; check "$f $*" "$D/sweep-$f.php
 check seed "$D/seed.php"
 check verify "$D/verify.php"
 
-for f in 58-roundtrip 59-behaviour 59-roundtrip hierarchical-double-save pre08-guard slug-ladder flat-notice flat-slugs; do run "$f" -; done
-# listed: 58-roundtrip 59-behaviour 59-roundtrip hierarchical-double-save pre08-guard slug-ladder flat-notice flat-slugs
+for f in 58-roundtrip 59-behaviour 59-roundtrip hierarchical-double-save pre08-guard slug-ladder flat-notice flat-slugs acf-nested-fields; do run "$f" -; done
+# listed: 58-roundtrip 59-behaviour 59-roundtrip hierarchical-double-save pre08-guard slug-ladder flat-notice flat-slugs acf-nested-fields
 for f in fw5-zero-source fw5-field-from-acf fw5-field-from-parent fw5-parent-fan-out fw51-tokens fw62-parent-fan-out fw62-parent-tokens fw62-refs-tokens fw67-status-gate; do run "$f" run; done
 # listed: fw5-zero-source fw5-field-from-acf fw5-field-from-parent fw5-parent-fan-out fw51-tokens fw62-parent-fan-out fw62-parent-tokens fw62-refs-tokens fw67-status-gate
 one fw5-acf-off run --skip-plugins=advanced-custom-fields-pro,acf-extended,acf-quickedit-fields

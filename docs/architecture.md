@@ -166,7 +166,7 @@ seven type-keyed arrays → two ordered per-effect-kind lists — all hit severa
     writing a dependent that has no ACF value yet) hits a chicken-and-egg: no value → not discovered → never
     written. Use `acf_get_field_groups(['post_id' => $id])` + `acf_get_fields()`
     (the same engine the ACF admin uses; value-independent, respects location
-    rules; recurse `sub_fields` for nested fields) — see
+    rules). Return only fields stored under their own name: recurse a Clone with no name prefix and no other container, drop a seamless Clone's field whose name gained a prefix (`name` differs from `__name`), and write it by its `__key` — see
     `UnifiedHandlerBase::get_acf_taxonomy_fields()` (defined in trait `AcfBridge`,
     `class-acf-bridge.php`, as of 0.6.3). And on a FIRST write pass the
     field KEY (not name) to `update_field()`, so ACF registers the hidden

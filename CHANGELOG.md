@@ -17,6 +17,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A title rule containing `&`, `<`, or a tag no longer adds its text again** when an administrator and an author save the same post in turn.
 - **A title with a backslash no longer gets a title rule's text twice** when a field in the pattern changes.
 - **Titles already doubled by any of these stay as they are.** Correct them by hand.
+- **Terms are no longer saved under the wrong name for a nested ACF taxonomy field.** For a field inside a Group, Repeater, or prefixed Clone field, rules wrote a hidden value under the bare subfield name; they now leave these fields alone. A taxonomy field from a *Seamless* Clone field with no name prefix is now written. Hidden values already saved stay in the database.
 
 ## [0.13.0] — 2026-12-08
 

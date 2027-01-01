@@ -183,6 +183,8 @@ Blocked by: —  •  Interacts with: FW-4 (closed), FW-6, FW-36
 
 The `acf` relationship of `terms_from_related_post` is verified only for **top-level** ACF relationship/post-object fields. The field picker (`ConfigHelpers::acf_relationship_field_options()`) enumerates top-level fields only — `acf_get_fields($group_key)` does not recurse into Group / Repeater / Flexible-Content subfields — so a nested relationship field never appears as a choice.
 
+**Taxonomy fields inside a Group** are the same gap in the term rules, which skip them ([#104](https://github.com/davidofchatham/meta-conductor/issues/104)). Support means building the qualified name (`details_topics`) for reads and writing through the parent Group, including a Group inside a Group.
+
 Detail home: [architecture.md](architecture.md) handler-invariant #6 documents the trap. Upstream context: #37.
 
 Progress: Not started; a known capability gap, not a live bug. No current rule uses a nested field, so nothing is broken today, and the UI warns that only top-level fields are supported. Taken on demand, when a real site needs a grouped relationship field.

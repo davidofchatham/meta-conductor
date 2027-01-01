@@ -107,7 +107,10 @@ trait AcfBridge {
      * resolves fields from field-group LOCATION rules instead (the same engine
      * the ACF admin uses), so attached-but-empty fields are found.
      *
-     * Recurses sub_fields so a taxonomy field nested in a Group/Repeater is seen.
+     * Only fields stored under their own name are returned: top-level ones and
+     * those in a Clone with no name prefix. A Group, repeater, flexible content
+     * or prefixed Clone stores its subfields under longer names, so reading or
+     * writing the bare name would hit a different meta key.
      *
      * @param int    $post_id
      * @param string $taxonomy
@@ -128,13 +131,20 @@ trait AcfBridge {
                 }
                 if (($field['type'] ?? '') === 'taxonomy'
                     && ($field['taxonomy'] ?? null) === $taxonomy) {
-                    $matches[] = array(
-                        'name' => $field['name'] ?? '',
-                        'key'  => $field['key'] ?? '',
-                    );
+                    // A seamless Clone lists its fields as top-level ones. A
+                    // name that differs from __name gained a prefix somewhere
+                    // in the Clone chain. Their compound key is one
+                    // update_field() can't resolve (it would use the key as the
+                    // meta key), so write by __key, the source field's.
+                    if (($field['name'] ?? '') === ($field['__name'] ?? $field['name'] ?? '')) {
+                        $matches[] = array(
+                            'name' => $field['name'] ?? '',
+                            'key'  => $field['__key'] ?? $field['key'] ?? '',
+                        );
+                    }
                 }
-                if (!empty($field['sub_fields'])) {
-                    $walk($field['sub_fields']);
+                if (($field['type'] ?? '') === 'clone' && empty($field['prefix_name'])) {
+                    $walk($field['sub_fields'] ?? array());
                 }
             }
         };
