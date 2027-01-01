@@ -72,7 +72,7 @@ Status (L1)          — second root: related/time-based targets live here so
 | Trigger | `set_object_terms` **p5** (pre-hierarchical) + `acf/save_post` p15. |
 | Schema | Hierarchical taxonomy + **ACF taxonomy-type field** on `mc_topic` (the ACF branch discovers fields by `type==taxonomy && taxonomy==mc_topic`). |
 | Data | Mixed-depth term sets (deepest_only / shallowest_only). Needs ≥2 depth levels on a post to observe pruning; tree gives 4. |
-| Rule config | `taxonomy: mc_topic`, `restriction_mode` (deepest_only / shallowest_only; a stored `one_per_level` reads as the default, deepest_only), `include_ancestors` (0.8.0/#32: one meaning — keep the lineage of whatever the mode kept — and it applies in both modes), `post_types: ['mc_item']`. |
+| Rule config | `taxonomy: mc_topic`, `restriction_mode` (deepest_only / shallowest_only; a stored `one_per_level` reads as the default, deepest_only), `include_ancestors` (keeps the lineage of whatever the mode kept; deepest_only only, ignored in shallowest_only), `post_types: ['mc_item']`. |
 | Rules to seed | 1 (deepest_only, include_ancestors off). Mode variants per-scenario; sweep include_ancestors=true in each mode. |
 | Mutates | Post's `mc_topic` terms (native) AND the ACF field value (write by field key). |
 | Scenarios | Native path: assign Region+East+Coastal+Harbor → the deepest level survives. ACF path: set via `mc_topics` field → same cut lands in both channels. Interaction: p5 runs before hierarchical p10 — combined-rule scenario (restriction then expansion) is its own row. |

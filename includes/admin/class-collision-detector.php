@@ -458,15 +458,14 @@ class CollisionDetector {
     /**
      * Does the level-restriction rule undertake to keep ancestor terms?
      *
-     * `include_ancestors` says so outright in both modes (#32). Failing that,
-     * only `shallowest_only` keeps them as a by-product — it prunes the deep
-     * end.
+     * `include_ancestors` says so outright in deepest mode. `shallowest_only`
+     * keeps them as a by-product, since it prunes the deep end.
      *
      * @param array $row
      * @return bool
      */
     private static function keeps_ancestors(array $row): bool {
-        return !empty($row['include_ancestors'])
+        return RestrictTermsByLevelRules::includes_ancestors($row)
             || RestrictTermsByLevelRules::mode($row) === RestrictTermsByLevelRules::MODE_SHALLOWEST;
     }
 

@@ -5,6 +5,12 @@ All notable changes to Meta Conductor are documented in this file.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- **A rule that restricts terms to the shallowest level no longer removes the terms it should keep.** With *Keep ancestor terms* also on, each save could strip the kept terms and leave only the top-level one. *Keep ancestor terms* now has no effect with the shallowest level, and its help text says so. Terms already removed do not come back.
+
 ## [0.13.0] — 2026-12-08
 
 ### Highlights

@@ -55,10 +55,23 @@ final class RestrictTermsByLevelRules extends RuleType {
     }
 
     /**
+     * Whether the row keeps the ancestors of the terms it keeps.
+     *
+     * Never in shallowest mode: an added ancestor is indistinguishable from an
+     * author's term, so the next pass would read it as the shallowest level and
+     * remove the term it was added for.
+     *
+     * @since Unreleased
+     */
+    public static function includes_ancestors(array $row): bool {
+        return !empty($row['include_ancestors']) && self::mode($row) === self::MODE_DEEPEST;
+    }
+
+    /**
      * Schema:
      *   {Scope: }Restrict {Taxonomy} to {mode}{, keeping ancestors}
-     *   e.g. "Restrict Shakers to the deepest level"
-     *        "Pages: Restrict Shakers to the shallowest level, keeping ancestors"
+     *   e.g. "Restrict Shakers to the shallowest level"
+     *        "Pages: Restrict Shakers to the deepest level, keeping ancestors"
      */
     public function row_title(array $row): string {
         $mode = self::mode($row) === self::MODE_SHALLOWEST
@@ -72,8 +85,7 @@ final class RestrictTermsByLevelRules extends RuleType {
             $mode
         );
 
-        // The flag means the same in both modes, so the clause shows whenever it is set.
-        if (!empty($row['include_ancestors'])) {
+        if (self::includes_ancestors($row)) {
             $title .= __(', keeping ancestors', 'meta-conductor');
         }
 
@@ -91,9 +103,9 @@ final class RestrictTermsByLevelRules extends RuleType {
      * uses, or at the shallowest. Capping HOW MANY terms a post holds is the
      * Term count limit rule's job, not this one's.
      *
-     * `include_ancestors` has one meaning: also keep the ancestors of whatever
-     * the mode kept. It acts in both modes, so it carries no `conditions` gate
-     * — hiding it in one mode would lose its value on save.
+     * `include_ancestors` also keeps the ancestors of whatever the mode kept.
+     * It acts in deepest mode only (see includes_ancestors()), but carries no
+     * `conditions` gate: hiding it in one mode would lose its value on save.
      *
      * A stored `restriction_mode` outside the two (a retired `one_per_level`
      * row) reads as the default through mode(); no migration, because the type
@@ -120,7 +132,7 @@ final class RestrictTermsByLevelRules extends RuleType {
                 'id'          => 'include_ancestors',
                 'type'        => 'toggle',
                 'label'       => __('Keep ancestor terms', 'meta-conductor'),
-                'description' => __('Also keep the parent chain of every term the rule keeps, so a post tagged with a deep term still appears under its ancestor archives. Applies in both modes: the ancestors are added back even though they sit at shallower levels than the mode would otherwise allow.', 'meta-conductor'),
+                'description' => __('Also keep the parent chain of every term the rule keeps, so a post tagged with a deep term still appears under its ancestor archives. Only works with the deepest level. It has no effect with the shallowest level.', 'meta-conductor'),
                 'default'     => false,
                 'columns'     => 12,
             ],

@@ -137,13 +137,12 @@ class RestrictTermsByLevelHandler extends UnifiedHandlerBase {
      * Calculate restricted terms based on hierarchical levels.
      *
      * Two steps, in this order: the mode decides which terms survive, then
-     * `include_ancestors` — if set — adds back the parent chain of whatever
-     * survived.
+     * `include_ancestors` adds back the parent chain of whatever survived, in
+     * deepest mode only (why: RestrictTermsByLevelRules::includes_ancestors()).
+     * A stored mode outside the two reads as the default through
+     * RestrictTermsByLevelRules::mode().
      *
-     * `include_ancestors` has one meaning in both modes: keep the lineage of
-     * whatever the mode kept. A stored mode outside the two reads as the
-     * default through RestrictTermsByLevelRules::mode(). Config side:
-     * RestrictTermsByLevelRules::subfields().
+     * The result must be a fixed point: a pass can run several times on a post.
      *
      * @param int[]  $term_ids Term IDs currently on the post.
      * @param string $taxonomy Taxonomy slug.
@@ -154,8 +153,6 @@ class RestrictTermsByLevelHandler extends UnifiedHandlerBase {
         if (empty($term_ids)) {
             return $term_ids;
         }
-
-        $include_ancestors = !empty($rule['include_ancestors']);
 
         // Group terms by their hierarchical level
         $terms_by_level = $this->group_terms_by_level($term_ids, $taxonomy);
@@ -169,7 +166,7 @@ class RestrictTermsByLevelHandler extends UnifiedHandlerBase {
         // Keep the lineage of whatever survived.
         // Iterate a snapshot — the ancestors being added are not themselves
         // walked again (get_ancestors already returns the full chain).
-        if ($include_ancestors) {
+        if (RestrictTermsByLevelRules::includes_ancestors($rule)) {
             foreach (array_values($final_terms) as $term_id) {
                 $final_terms = array_merge($final_terms, get_ancestors($term_id, $taxonomy));
             }

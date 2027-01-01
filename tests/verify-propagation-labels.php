@@ -165,14 +165,14 @@ $check('level restriction: mode phrase',
         'restriction_mode' => 'deepest_only',
     ]) === 'Restrict Breakers to the deepest level');
 
-$check('level restriction: ancestors clause in ANY mode',
+$check('level restriction: no ancestors clause in shallowest mode',
     $title([
         'type'              => 'restrict_terms_by_level',
         'taxonomy'          => 'breaker',
         'restriction_mode'  => 'shallowest_only',
         'include_ancestors' => true,
         'post_types'        => ['page'],
-    ]) === 'Pages: Restrict Breakers to the shallowest level, keeping ancestors');
+    ]) === 'Pages: Restrict Breakers to the shallowest level');
 
 $check('level restriction: shallowest, without the ancestors clause',
     $title([
