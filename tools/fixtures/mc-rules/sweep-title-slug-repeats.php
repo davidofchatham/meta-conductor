@@ -175,6 +175,35 @@ try {
 			$pass = mc_assert( 'only the prefix kept', $save( $id, array( 'post_title' => 'Event: Beta' ) )->post_title, 'Event: Beta - x' ) && $pass;
 			$pass = mc_assert( 'only the suffix kept', $save( $id, array( 'post_title' => 'Gamma - x' ) )->post_title, 'Event: Gamma - x' ) && $pass;
 			$pass = mc_assert( 'then the field changes', $save( $id, $code( 'y' ) )->post_title, 'Event: Gamma - y' ) && $pass;
+
+			$rule( '{default_title} - {meta:mctsr_code}' );
+			$id   = $create( 'Alpha', $code( 'x' ) );
+			$pass = mc_assert( 'letter case is ignored in the suffix', $save( $id, array( 'post_title' => 'Beta - X' ) )->post_title, 'Beta - x' ) && $pass;
+			$id   = $create( 'My  Talk', $code( 'x' ) );
+			$pass = mc_assert( 'a base with doubled spaces', $save( $id, array( 'post_title' => 'New - x' ) + $code( 'y' ) )->post_title, 'New - y' ) && $pass;
+
+			$rule( 'Class of {meta:mctsr_code}: {default_title}' );
+			$id   = $create( 'Class', $code( '2026' ) );
+			$pass = mc_assert( 'a base the prefix also holds', $save( $id, array( 'post_title' => 'Class of 2026: Dinner' ) + $code( '2027' ) )->post_title, 'Class of 2027: Dinner' ) && $pass;
+
+			$rule( 'The {default_title}' );
+			$id   = $create( 'Group' );
+			$pass = mc_assert( 'the text comes off once, the author\'s own copy stays', $save( $id, array( 'post_title' => 'The The Band' ) )->post_title, 'The The Band' ) && $pass;
+
+			foreach ( array( '{default_title}<sup>1</sup>', '<sub>x</sub>{default_title}' ) as $pattern ) {
+				$rule( $pattern );
+				$id    = $create( 'Alpha' );
+				$typed = str_replace( '{default_title}', 'Beta', $pattern );
+				$pass  = mc_assert( "$pattern: a tag against the base", $save( $id, array( 'post_title' => $typed ) )->post_title, $typed ) && $pass;
+				$rule( '{default_title} ok' );
+				$pass = mc_assert( "$pattern: no half tag left in the base", $save( $id )->post_title, 'Beta ok' ) && $pass;
+			}
+
+			// What releases before #109 recorded for a retitled post: the suffix is in the base.
+			$rule( '{default_title} - {meta:mctsr_code}' );
+			$id = $create( 'Beta', $code( 'x' ) );
+			update_post_meta( $id, '_bws_raw_title', 'Beta - x' );
+			$pass = mc_assert( 'an old record adds the text once more', $save( $id, $code( 'y' ) )->post_title, 'Beta - x - y' ) && $pass;
 			break;
 
 		case 'unrecorded':

@@ -34,8 +34,8 @@
  * FW-3 02 made the combined `Y-m-dTH:i(:s)` shape strict: the `d_t*` resolver
  * rows were captured after that change and spliced in, the other rows kept.
  *
- * #108 and #109: two `rules` rows were edited by hand. An empty slug pattern is
- * null, and a title already carrying the suffix gives its base.
+ * Two `rules` rows were edited by hand, and a recapture must keep them: an empty
+ * slug pattern is null, and a title already carrying the suffix gives its base.
  *
  * NON-MUTATING: no post is saved and no option written.
  *

@@ -615,55 +615,67 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
             return $raw !== '' ? $raw : $submitted;
         }
 
-        // Retitled. First take off what the rule added last time: the field or
-        // the pattern may have changed in the same save, so rendering the
-        // pattern now would look for text the title never carried.
-        $base = $submitted;
-        if ($this->filtered($raw) !== '') {
-            // shortcut: a base that also occurs in the text before it is found
-            // there instead, record the added text itself if that ever matters.
-            $around = explode($this->filtered($raw), $this->filtered($applied), 2);
-            if (count($around) === 2) {
-                $base = $this->strip_ends($base, $around[0], $around[1]);
-            }
-        }
+        // Retitled. Take off what the rule added last time: the field or the
+        // pattern may have changed in the same save, so what it would add now is
+        // not what the title carries.
+        [$prefix, $suffix] = $this->recorded_ends($pattern, $raw, $applied);
+        $unprefixed = $this->strip_end($submitted, $prefix, true);
+        $base       = $this->strip_end($unprefixed, $suffix, false);
 
-        // Then what it would add now: a title that carried the text before the
-        // rule first ran, or whose author typed the field's new value too.
-        // Taken off only when the rule puts it back. It would not where the
-        // rest of the title holds the value as well ("2026 Report 2026").
-        $around = explode(self::BASE_MARK, $this->render($pattern, $source, false, self::BASE_MARK, false), 2);
-        if (count($around) === 2) {
-            $stripped = $this->strip_ends($base, $around[0], $around[1]);
+        // At an end that gave nothing, take off what the rule would add now: the
+        // title carried it before the rule first ran, or its author typed the
+        // field's new value too. Only when the rule puts it back, which it does
+        // not where the rest also holds the value ("2026 Report 2026").
+        $now = explode(self::BASE_MARK, $this->render($pattern, $source, false, self::BASE_MARK, false), 2);
+        if (count($now) === 2) {
+            $stripped = $base;
+            if ($unprefixed === $submitted) $stripped = $this->strip_end($stripped, $now[0], true);
+            if ($base === $unprefixed) $stripped = $this->strip_end($stripped, $now[1], false);
             if ($stripped !== $base && str_contains(
-                $this->folded($this->render($pattern, $source, false, $stripped)), $this->folded($base)
+                $this->folded($this->render($pattern, $source, false, trim($stripped))), $this->folded($base)
             )) {
                 $base = $stripped;
             }
         }
 
-        return $base;
+        $base = trim($base);
+
+        return $base === '' ? $submitted : $base;
     }
 
     /**
-     * A title without the given text at its start and its end, each taken off on
-     * its own so a title that kept only one still loses it. Case and WordPress's
-     * per-user filtering are ignored in the match; the rest is returned as typed.
-     * Unchanged when nothing would be left.
+     * The text the rule put before and after the base last time, as filtered:
+     * the applied title around the recorded base. Two empty strings when there
+     * is no record or the base is not found in it.
+     *
+     * shortcut: a base that the added text repeats is taken at the end the
+     * pattern has it, which can be wrong with text on both sides; record the
+     * added text itself if that ever matters.
      *
      * @since Unreleased
+     * @return string[] Prefix, suffix.
      */
-    private function strip_ends(string $title, string $prefix, string $suffix): string {
-        $rest = $this->strip_end($title, $prefix, true);
-        $rest = trim($this->strip_end($rest, $suffix, false));
+    private function recorded_ends(string $pattern, string $raw, string $applied): array {
+        // render() collapses spaces, so the base is looked for the same way.
+        $raw     = preg_replace('/\s{2,}/', ' ', $this->filtered($raw));
+        $applied = $this->filtered($applied);
+        if ($raw === '') {
+            return ['', ''];
+        }
+        $at = str_starts_with($pattern, '{default_title}') ? strpos($applied, $raw) : strrpos($applied, $raw);
 
-        return $rest === '' ? $title : $rest;
+        return $at === false ? ['', ''] : [substr($applied, 0, $at), substr($applied, $at + strlen($raw))];
     }
 
     /**
-     * One end of `strip_ends()`. The title and the text can differ in length
-     * (`&` against `&amp;`), so the cut is the first one whose two halves, each
-     * folded, are the text and the remainder of the folded whole.
+     * A title without the given text at its start or its end. Letter case and
+     * WordPress's per-user filtering are ignored in the match; the rest is
+     * returned as typed.
+     *
+     * The title and the text can differ in length (`&` against `&amp;`), so the
+     * cut is one whose two halves, each folded, are the text and the remainder
+     * of the folded whole. Where the filter drops a tag beside the cut there are
+     * several, and the first that leaves no half tag pair is taken.
      *
      * @since Unreleased
      */
@@ -673,18 +685,24 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         if ($affix === '' || !($at_start ? str_starts_with($whole, $affix) : str_ends_with($whole, $affix))) {
             return $title;
         }
-        $rest = $at_start ? substr($whole, strlen($affix)) : substr($whole, 0, -strlen($affix));
+        $rest  = $at_start ? substr($whole, strlen($affix)) : substr($whole, 0, -strlen($affix));
+        $first = null;
 
         for ($taken = 1, $length = mb_strlen($title); $taken <= $length; $taken++) {
             $cut  = $at_start ? $taken : $length - $taken;
             $head = mb_substr($title, 0, $cut);
             $tail = mb_substr($title, $cut);
-            if ([$this->folded($head), $this->folded($tail)] === ($at_start ? [$affix, $rest] : [$rest, $affix])) {
-                return $at_start ? $tail : $head;
+            if ([$this->folded($head), $this->folded($tail)] !== ($at_start ? [$affix, $rest] : [$rest, $affix])) {
+                continue;
             }
+            $kept = $at_start ? $tail : $head;
+            if (force_balance_tags($kept) === $kept) {
+                return $kept;
+            }
+            $first ??= $kept;
         }
 
-        return $title;
+        return $first ?? $title;
     }
 
     /**
