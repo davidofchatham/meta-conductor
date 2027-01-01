@@ -444,7 +444,7 @@ Detail home: none. Claim semantics: [CONTEXT.md](../CONTEXT.md) → *Claim*.
 
 Progress: Not started. Small enough to take ad-hoc. The per-taxonomy default is already stored and flattened, but nothing reads it: a rule that omits its claim falls back to a hard-coded `merge` in each handler. `RuleStorage::get_raw_settings()` is the seam for the lookup and has no other reader.
 
-Open: the handler reads the General-tab default for `$taxonomy` when the rule's own value is empty. Wants an explicit "inherit" placeholder option rather than a silent fallback, so the config shows which default is in force.
+Open: the handler reads the General-tab default for `$taxonomy` when the rule's own value is empty. Wants an explicit "inherit" placeholder option rather than a silent fallback, so the config shows which default is in force. Until this is built, hide the General-tab section, because it saves a choice that no rule reads.
 
 Blocked by: —  •  Interacts with: FW-25
 
@@ -486,7 +486,7 @@ Blocked by: —  •  Interacts with: FW-34, FW-64
 
 #### FW-80 — Trim idle and dead runtime surface
 
-Two pieces of runtime surface do nothing on most sites. The temporal sweep's two cron events are scheduled on every site from `bws_taxonomy_manager_check_version()`, so a site with no `terms_from_date_window` rule still runs the sweep each hour, finds no rule, and writes `bws_mc_temporal_last_run_*`. Four helpers have no runtime caller: `UnifiedHandlerBase::get_all_rules()`, `get_rule()` and `should_process_term()`, and `RuleStorage::get_rule()` (its only caller is `tests/verify-kind-lists.php`).
+Two pieces of runtime surface do nothing on most sites. The temporal sweep's two cron events are scheduled on every site from `bws_taxonomy_manager_check_version()`, so a site with no `terms_from_date_window` rule still runs the sweep each hour, finds no rule, and writes `bws_mc_temporal_last_run_*`. Four helpers have no runtime caller: `UnifiedHandlerBase::get_all_rules()`, `get_rule()` and `should_process_term()`, and `RuleStorage::get_rule()` (its only caller is `tests/verify-kind-lists.php`). The `limit` and `offset` filters in `OptionRuleStorage` also have no caller.
 
 Detail home: none; this row carries it. Raised in the 2026-12-07 repo audit.
 
@@ -494,7 +494,7 @@ Progress: Not started.
 
 Open: whether `TemporalSweep::schedule()` should `unschedule()` and return when no enabled date-window rule exists (a rule added later reschedules on the next request), or whether the hourly write is cheap enough to keep. The validators (FW-30), the legacy Diagnostics dump (FW-35) and `bws_taxonomy_manager_init()` (FW-64) are left to their own rows.
 
-Blocked by: —  •  Interacts with: FW-30, FW-35, FW-64
+Blocked by: —  •  Interacts with: FW-30, FW-35, FW-64, FW-84
 
 ---
 
@@ -523,6 +523,18 @@ Progress: Not started.
 Open: where the leftover set is stored (the bulk run's transient, the sweep's cursor option) and how the next batch re-marks it before naming new posts. Since #99 a dependent shared by many named posts is passed once per post that reaches it, not at most `MAX_PASSES_PER_DRAIN` times per batch; a bounded drain that spans posts could win that back.
 
 Blocked by: —  •  Interacts with: FW-3 (closed)
+
+---
+
+#### FW-84 — Delete the three finished rule migrations
+
+The slug-escalation, rule-type-id, and related-post-merge migrations are past the removal point their own comments set (one minor release after they ship). Delete the classes, their `tests/verify-*-migration.php` harnesses, and their calls in `meta-conductor.php`, and keep the cleanup of their saved flags.
+
+Detail home: none; this row carries it. Raised in the 2027-01-01 repo audit.
+
+Progress: Not started.
+
+Blocked by: `decision:every site runs 0.11.0 or later`  •  Interacts with: FW-80
 
 ---
 
