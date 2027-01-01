@@ -73,9 +73,6 @@ switch ( $step ) {
 
 		mc67ps_author( array() );
 		mc_reset_subject( $solo );
-		if ( function_exists( 'update_field' ) ) {
-			update_field( 'field_mc_topics_item', array(), $solo );
-		}
 		mc67ps_dispatcher()->drain();
 		wp_update_post( array( 'ID' => $solo, 'post_status' => 'draft' ) );
 
@@ -182,9 +179,6 @@ switch ( $step ) {
 		wp_update_post( array( 'ID' => $holder, 'post_status' => 'publish' ) );
 		mc_reset_subject( $solo );
 		mc_reset_subject( $holder );
-		if ( function_exists( 'update_field' ) ) {
-			update_field( 'field_mc_topics_item', array(), $solo );
-		}
 		mc67ps_dispatcher()->drain();
 		mc_restore( array( $solo, $holder ) );
 		mc67ps_dispatcher()->drain();

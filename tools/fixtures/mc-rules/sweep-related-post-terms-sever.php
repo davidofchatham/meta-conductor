@@ -86,6 +86,7 @@ $show = function ( $label, $id, $tax ) use ( $slugs ) {
 $ok   = 0;
 $fail = array();
 $assert = function ( $cond, $msg ) use ( &$ok, &$fail ) {
+	mc_repeat_check( $msg );
 	if ( $cond ) {
 		++$ok;
 	} else {

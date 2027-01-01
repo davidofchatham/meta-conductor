@@ -179,29 +179,6 @@ function mc62_hierarchical_row() {
 	);
 }
 
-/**
- * Give a chain post a term of its OWN, in BOTH stores.
- *
- * Through the ACF field, not `wp_set_object_terms`, and that is the same trap
- * the fixture itself hit (matrix, "Fixture fix v3→v4"). The mc_section posts
- * carry an `mc_topics` mirror with Load/Save Terms ON, so a native-only term
- * sits opposite an EMPTY mirror — and propagation writes the mirror before it
- * reads the native set, merging the source into that empty value and letting
- * the save_terms sync overwrite the native store with the result. The
- * independent term is destroyed before the claim ever sees it, which reads as
- * `merge` behaving like `replace`. Writing the field makes both channels agree,
- * which is the state a real edit leaves behind.
- *
- * @param int   $post_id
- * @param int[] $term_ids
- */
-function mc62_set_own_terms( $post_id, array $term_ids ) {
-	if ( function_exists( 'update_field' ) ) {
-		update_field( 'field_mc_topics_section', $term_ids, (int) $post_id );
-	}
-	wp_set_object_terms( (int) $post_id, $term_ids, 'mc_topic' );
-}
-
 /** The chain: grand → parent → child, plus the draft sibling of child. */
 function mc62_chain() {
 	return array(
@@ -214,23 +191,11 @@ function mc62_chain() {
 
 /**
  * Clear every chain member's terms with no rule live, so a step starts clean.
- *
- * BOTH STORES. `mc_reset_subject()` clears native terms only, and the mc_section
- * posts carry an `mc_topics` ACF taxonomy mirror with Load/Save Terms ON. A
- * stale value left in that field is not inert: propagation writes the mirror
- * before it reads the native set (deliberately — the two stores drift and the
- * mirror self-heals), and the save_terms sync then puts the stale term straight
- * back into the native store, where the claim keeps it. So a step that reset
- * only the native side would inherit the previous step's terms through ACF and
- * read as a rule misbehaving.
  */
 function mc62_clean_chain( array $chain ) {
 	mc62_author( array() );
 	foreach ( $chain as $pid ) {
 		mc_reset_subject( (int) $pid );
-		if ( function_exists( 'update_field' ) ) {
-			update_field( 'field_mc_topics_section', array(), (int) $pid );
-		}
 	}
 	mc62_dispatcher()->drain();
 	foreach ( $chain as $pid ) {
@@ -322,7 +287,7 @@ switch ( $step ) {
 		// The child holds a term of its OWN that the parent has never had, and
 		// the parent holds nothing at all in this taxonomy.
 		mc_reset_subject( $chain['child'] );
-		mc62_set_own_terms( $chain['child'], array( mc_tid( 'topic-west' ) ) );
+		mc_set_terms( $chain['child'], array( mc_tid( 'topic-west' ) ) );
 
 		mc62_author( array( mc62_propagation_row( 'replace' ) ) );
 		mc62_dispatcher()->drain();
@@ -341,7 +306,7 @@ switch ( $step ) {
 		// Contributing keeps what the child brought, which is §5d's claim
 		// matrix restated against the applier.
 		mc62_clean_chain( $chain );
-		mc62_set_own_terms( $chain['child'], array( mc_tid( 'topic-west' ) ) );
+		mc_set_terms( $chain['child'], array( mc_tid( 'topic-west' ) ) );
 		mc62_author( array( mc62_propagation_row( 'merge' ) ) );
 		wp_set_object_terms( $chain['grand'], array( mc_tid( 'topic-featured' ) ), 'mc_topic' );
 		mc62_dispatcher()->drain();
@@ -389,6 +354,9 @@ switch ( $step ) {
 		wp_set_object_terms( $chain['grand'], array( $east ), 'mc_topic' );
 		mc62_dispatcher()->drain();
 
+		// A second pass expands the inherited terms, so this state is not settled.
+		mc_repeat_skip();
+
 		// Same rules, same edit, different ORDER. Grand is unaffected — its own
 		// terms are present before either rule runs.
 		$t( '§62d grand still expands one level',
@@ -409,8 +377,7 @@ switch ( $step ) {
 
 	// ------------------------------------------------------------- restore
 	case 'restore':
-		// Clear BOTH stores first (see mc62_clean_chain) — mc_restore() resets
-		// native terms only, and a stale `mc_topics` mirror would be merged
+		// Clear BOTH stores first while no rule is live: a stale `mc_topics` mirror would be merged
 		// back into the native store by the first pass after the re-seed.
 		mc62_clean_chain( $chain );
 		mc_restore( array_values( $chain ) );

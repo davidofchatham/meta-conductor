@@ -16,6 +16,9 @@
  * pcntl_exec(), never a normal exit. A normal exit would close the connection
  * the parent still holds (same socket) and break the next step.
  *
+ * Every step also gets the repeat check (repeat-check.php): a second pass over a
+ * settled post must change and write nothing.
+ *
  * A sweep file with no steps takes `-` in place of a step name.
  *
  * Exit status is nonzero if any step failed an mc_assert(), errored or died, so it drops into the same
@@ -45,7 +48,10 @@ if ( '' === $file || ! is_file( $path ) || ! $steps ) {
 	WP_CLI::error( 'Usage: run-sweep.php <sweep-file.php> <step> [<step>...]' );
 }
 
-$failed = array();
+require_once __DIR__ . '/repeat-check.php';
+
+$failed  = array();
+$repeats = 0;
 foreach ( $steps as $step ) {
 	WP_CLI::log( "== {$file} [{$step}]" );
 	$mark = sys_get_temp_dir() . '/mc-run-sweep-' . getmypid() . '-' . $step;
@@ -57,24 +63,19 @@ foreach ( $steps as $step ) {
 	}
 
 	if ( 0 === $pid ) {
-		global $wpdb;
-		// Keep the inherited handle alive (destroying it would close the parent's
-		// socket) and take a connection of our own.
-		$GLOBALS['mc_run_sweep_inherited'] = $wpdb->dbh;
-		$wpdb->dbh                         = null;
-		$wpdb->ready                       = false;
-		$wpdb->db_connect( false );
-
-		// The parent booted before the earlier steps wrote their rules and fields,
-		// so what it cached (autoloaded options above all) is stale for this step.
-		wp_cache_flush();
+		mc_fork_own_db();
+		mc_repeat_watch();
 
 		WP_CLI::set_logger( new Mc_Run_Sweep_Logger( false ) );
 		register_shutdown_function(
 			function () use ( $mark ) {
 				// A failed mc_assert() only logs, so it counts as a failed step too.
-				$failed = Mc_Run_Sweep_Logger::$errored || ! empty( $GLOBALS['mc_assert_failures'] );
-				file_put_contents( $mark, $failed ? 'fail' : 'ok' );
+				$stale = mc_repeat_stale_known();
+				foreach ( $stale as $known ) {
+					WP_CLI::log( "FAIL repeat: {$known['ref']} no longer fails here, remove its mc_repeat_known()" );
+				}
+				$failed = $stale || Mc_Run_Sweep_Logger::$errored || ! empty( $GLOBALS['mc_assert_failures'] );
+				file_put_contents( $mark, ( $failed ? 'fail' : 'ok' ) . ' ' . $GLOBALS['mc_repeat_done'] );
 				pcntl_exec( '/bin/true' );
 			}
 		);
@@ -88,7 +89,8 @@ foreach ( $steps as $step ) {
 	}
 
 	pcntl_waitpid( $pid, $status );
-	$result = is_file( $mark ) ? trim( (string) file_get_contents( $mark ) ) : 'died';
+	list( $result, $repeated ) = explode( ' ', is_file( $mark ) ? (string) file_get_contents( $mark ) : 'died 0' );
+	$repeats                  += (int) $repeated;
 	@unlink( $mark );
 	if ( 'ok' !== $result ) {
 		$failed[] = "{$step} ({$result})";
@@ -98,4 +100,4 @@ foreach ( $steps as $step ) {
 if ( $failed ) {
 	WP_CLI::error( 'Failed: ' . implode( ', ', $failed ) );
 }
-WP_CLI::success( sprintf( '%s: %d step(s) passed', $file, count( $steps ) ) );
+WP_CLI::success( sprintf( '%s: %d step(s) passed, %d pass(es) repeated', $file, count( $steps ), $repeats ) );

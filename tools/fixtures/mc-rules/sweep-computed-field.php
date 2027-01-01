@@ -424,6 +424,7 @@ switch ( $step ) {
 		mcf_arm( $subject, 'Ada', 'Lovelace' );
 		mcf_stored_display( $subject, 'Stored Old' );
 		mcf_pass( $subject );
+		mc_repeat_skip(); // The next pass reads the field this one wrote, so the title moves once more.
 
 		mc_assert( '§69g  a title rule ordered before the field rule reads the stored value', get_post( $subject )->post_title, 'Stored Old' );
 		mc_assert( '§69h  the field still takes the new value', mcf_meta( $subject, 'mc_cf_display' ), 'Ada Lovelace' );

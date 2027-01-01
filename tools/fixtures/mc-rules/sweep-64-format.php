@@ -171,6 +171,7 @@ function mc64_slug( $post_id ) {
 
 /** Restore title + slug from the manifest, with passes stood down. */
 function mc64_rename_back( $post_id, $title, $slug ) {
+	mc_repeat_skip(); // The post goes back to what it held before the pass.
 	add_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );
 	wp_update_post( array( 'ID' => $post_id, 'post_title' => $title, 'post_name' => $slug ) );
 	remove_filter( 'meta_conductor_acf_reapply_enabled', '__return_false', 99 );

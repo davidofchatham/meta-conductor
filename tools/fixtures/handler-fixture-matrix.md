@@ -538,7 +538,7 @@ and every result above still holds — by a different route. What changed:
   whole taxonomy once the parent does have a source, and that `contributing`
   keeps the child's independent term — §5d restated against the applier.
   **Setup gotcha, and it is the fixture's own v3→v4 lesson:** the independent
-  term must be written to BOTH stores (`mc62_set_own_terms` → `update_field`),
+  term must be written to BOTH stores (`mc_set_terms()` in sweep-lib),
   because propagation writes the `mc_topics` mirror before it reads native and
   the save_terms sync then overwrites native with the merge result. A
   native-only term opposite an empty mirror is destroyed before the claim sees

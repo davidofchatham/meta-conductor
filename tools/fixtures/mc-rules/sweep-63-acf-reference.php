@@ -231,15 +231,6 @@ function mc63_stage( array $rows ) {
 	mc_reset_subject( $holder );
 	mc_reset_subject( $bidi );
 
-	// mc_reset_subject() clears NATIVE terms only, and both post types mirror
-	// mc_topic into an ACF taxonomy field with save_terms on. A mirror left
-	// over from a previous step rewrites the native store on the next ACF
-	// write, so a step can inherit the terms the step before it produced and
-	// read as a pass. (matrix §63h, sweep trap #3)
-	update_field( 'mc_topics', array(), $subject );
-	update_field( 'mc_topics', array(), $holder );
-	update_field( 'mc_topics', array(), $bidi );
-
 	// Relationships, written while nothing is live. Both holders keep their
 	// seeded dependents and gain the subject, so nothing else in the fixture
 	// loses a source.

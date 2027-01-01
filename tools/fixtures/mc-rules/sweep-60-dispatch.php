@@ -239,14 +239,10 @@ switch ( $step ) {
 		mc_assert( '§60h  deepest_only keeps the deepest', $run( array_merge( $base, array( 'restriction_mode' => 'deepest_only' ) ) ), array( 'harbor' ) );
 		mc_assert( '§60i  shallowest_only keeps the shallowest', $run( array_merge( $base, array( 'restriction_mode' => 'shallowest_only' ) ) ), array( 'inland' ) );
 
-		// "Keep ancestors" holds on a second pass: kept in deepest mode, ignored in shallowest.
+		// "Keep ancestors" acts in deepest mode only. The repeat check covers the second pass.
 		$keep = array( 'include_ancestors' => true );
-		$run( array_merge( $base, $keep, array( 'restriction_mode' => 'deepest_only' ) ) );
-		mc60_dispatcher()->run_pass( $subject );
-		mc_assert( '§60l  deepest_only + ancestors is stable', mc60_slugs( $subject ), array( 'region', 'east', 'coastal', 'harbor' ) );
-		$run( array_merge( $base, $keep, array( 'restriction_mode' => 'shallowest_only' ) ) );
-		mc60_dispatcher()->run_pass( $subject );
-		mc_assert( '§60m  shallowest_only + ancestors keeps the shallowest', mc60_slugs( $subject ), array( 'inland' ) );
+		mc_assert( '§60l  deepest_only + ancestors', $run( array_merge( $base, $keep, array( 'restriction_mode' => 'deepest_only' ) ) ), array( 'region', 'east', 'coastal', 'harbor' ) );
+		mc_assert( '§60m  shallowest_only ignores ancestors', $run( array_merge( $base, $keep, array( 'restriction_mode' => 'shallowest_only' ) ) ), array( 'inland' ) );
 
 		$absent = $base;
 		unset( $absent['restriction_mode'] );

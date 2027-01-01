@@ -87,14 +87,8 @@ function mctc_clean( $post_id ) {
 	mc_write_ordered_rules( array(), OptionRuleStorage::KIND_TERM );
 	mctc_dispatcher()->drain();
 	mc_reset_subject( $post_id );
-	if ( function_exists( 'update_field' ) ) {
-		update_field( 'field_mc_topics_item', array(), $post_id );
-	}
 	mctc_dispatcher()->drain();
 	mc_reset_subject( $post_id );
-	if ( function_exists( 'update_field' ) ) {
-		update_field( 'field_mc_topics_item', array(), $post_id );
-	}
 }
 
 /** The three temp mc_flag terms, created on demand, in ascending ID order. */

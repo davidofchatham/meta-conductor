@@ -35,7 +35,7 @@
  * means a native-only term sits opposite an empty mirror, and the mirror write
  * (which runs first, as on the parent path) syncs its result over the native
  * store. A dependent staged native-only would read as Contributing behaving like
- * Owning. See sweep-62's `mc62_set_own_terms()`.
+ * Owning. See sweep-lib's `mc_set_terms()`.
  *
  * Usage (one step per eval for the sever pair):
  *   wp eval-file .../sweep-fw61-mirror.php matrix

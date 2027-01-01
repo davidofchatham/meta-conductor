@@ -27,6 +27,7 @@ Requirements source: [`../handler-fixture-matrix.md`](../handler-fixture-matrix.
 | `lookup.php` | Shared fixture-post lookup. Read its header before touching any post query here — see the trap below. Two status sets: `mc_fixture_post_statuses()` (upsert, no trash) vs `mc_fixture_readable_statuses()` (reads of posts another blueprint owns, trash included). |
 | `resolve.php` | Shared rule token resolver (`{TERM:}` / `{TODAY±N}`). Used by both seed.php and sweep-lib.php so seed-time and restore-time rules never diverge. |
 | `sweep-lib.php` | Behavior-sweep helper library (isolate / read / assert / restore without a full re-seed). See Sweep discipline. |
+| `repeat-check.php` | The repeat check `run-sweep.php` applies to every step: a second pass must change nothing. See Sweep discipline. |
 | `schema.php` | CPT/taxonomy registration + ACF groups. Loaded by mu-plugin stub seed.php installs. |
 | `seed.php` | Idempotent applier. Order matters: schema → terms → posts → post fields → **rules last** (rules fire on save hooks; posts must land before rules exist). |
 | `verify.php` | Post-seed smoke + negative-control assertions. Not a behavior-sweep replacement, with one exception: **A7 is behavioral and MUTATES** — it drives a date-window rule through apply and expiry on save, and restores. Safe to re-run against a seeded site; requires `item-solo-a` at seed state. See matrix §6e-bis. |
@@ -134,6 +135,10 @@ The temporal rule also runs on cron; `sweep-fw3-temporal.php`'s `cron-*` steps s
 
 **Running many steps fast.** Each `wp eval-file` pays about three seconds of WP-CLI bootstrap, which is most of a step. `run-sweep.php` boots once and forks a child per step, so every step is still its own request (own memos, queue and `shutdown` flush) and only the database is shared: `wp eval-file .../run-sweep.php sweep-term-count.php flat tree-on restore --allow-root`, with `-` as the step for a sweep file that takes none. Steps run in the order given, so list them in the order the sweep's header documents (the order of `case` labels in the file is not always that order). A step that fails or dies fails the run, and the run still goes on to the next step. On the full suite (167 steps) it took about 2.5 minutes against about 9.5 for one eval per step, with identical per-step results. The one-eval-per-step form stays the reference when a result looks wrong: the children inherit state that was built at bootstrap (the parent clears the object cache, but not anything a plugin holds in a static or singleton), so a sweep that depends on that state at boot could in principle differ.
 
+### repeat-check.php — a second pass must change nothing
+
+`run-sweep.php` turns this on for every step. Before each `mc_assert()` it repeats the passes made since the last one, in a fork whose database work is rolled back, and fails the step if a post changes or its row is saved again. So assert after ONE pass: a step that runs the pass twice itself hides a rule that settles on the wrong state. Two calls adjust it, each with a comment saying why: `mc_repeat_skip()` for a state a second pass may rightly change, and `mc_repeat_known( $regex, '#n' )` for a failure an open issue covers. A step whose known failure is gone fails until the call is removed. A sweep with its own assert function calls `mc_repeat_check( $label )` in it. Steps run by a plain `wp eval-file` are not checked.
+
 ### sweep-lib.php — helper library
 
 `sweep-lib.php` collapses the per-eval boilerplate. Load it at the top of a
@@ -151,6 +156,7 @@ mc_restore( array( $solo ) );                        // rebuild ALL rules from m
 ```
 
 Helpers: `mc_isolate($keep)`, `mc_restore($reset_ids=[])`, `mc_reset_subject($id)`,
+`mc_set_terms($id,$term_ids)` (native terms AND the `mc_topics` mirror; use it for any term a step gives a post),
 `mc_pid($slug)`, `mc_tid($slug)`, `mc_terms($id,$tax)`, `mc_acf($id,$key)`,
 `mc_assert($label,$got,$want)`.
 

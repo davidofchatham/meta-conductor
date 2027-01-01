@@ -79,9 +79,6 @@ function mc56_clean( $post_id ) {
 	mc56_dispatcher()->drain();
 	foreach ( array( 1, 2 ) as $unused ) {
 		mc_reset_subject( $post_id );
-		if ( function_exists( 'update_field' ) ) {
-			update_field( 'field_mc_topics_item', array(), $post_id );
-		}
 		mc56_dispatcher()->drain();
 	}
 }

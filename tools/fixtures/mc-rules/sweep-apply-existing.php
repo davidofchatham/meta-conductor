@@ -132,6 +132,7 @@ function mcae_snapshot() {
 
 /** Put a snapshot back, passes stood down. */
 function mcae_put_back( array $snap ) {
+	mc_repeat_skip(); // The posts go back to what they held before the pass.
 	mcae_quiet( function () use ( $snap ) {
 		foreach ( $snap as $id => $s ) {
 			wp_update_post( array(
@@ -721,6 +722,7 @@ switch ( $step ) {
 		$pv_on  = ExistingPostsApplier::preview( mcae_choice( OptionRuleStorage::KIND_FORMAT, 1 ) );
 		$run    = ExistingPostsApplier::run_batch( mcae_choice( OptionRuleStorage::KIND_FORMAT, 0 ) );
 		WP_CLI::log( '[first] ' . $run['message'] );
+		mc_repeat_skip(); // The run was the disabled row's; a pass runs the enabled one.
 
 		$t( '§ae12 preview of the disabled row: it wins first match', mcae_titled( $pv_off['sample'], 'FIRST' ), true );
 		$t( '§ae12 preview of the enabled row: the disabled one sits out', mcae_titled( $pv_on['sample'], 'SECOND' ), true );

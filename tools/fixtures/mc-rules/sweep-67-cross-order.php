@@ -39,11 +39,10 @@
  * `mc_topics` taxonomy mirror (`field_mc_topics_item`) that
  * `RestrictTermsByLevelHandler::process_acf_level_restrictions()`
  * reads BEFORE the native branch. A stale value left by an earlier scenario
- * (native reset alone does not touch it — same trap as propagation's
- * `mc_topics` mirror on `mc_section`, matrix §5/§62) silently swapped which
+ * (same trap as propagation's `mc_topics` mirror on `mc_section`, matrix
+ * §5/§62) silently swapped which
  * term survived a `deepest_only` cut, with no error — it just looked like
- * the wrong term won. `mc67_clean()` clears BOTH stores for exactly this
- * reason; do not "simplify" it to `mc_reset_subject()` alone.
+ * the wrong term won. `mc_reset_subject()` clears BOTH stores for this reason.
  *
  * Usage (one step per eval):
  *   wp eval-file .../sweep-67-cross-order.php order        # §67a
@@ -103,17 +102,11 @@ function mc67_level_restriction_row() {
 function mc67_clean( $post_id ) {
 	mc67_author( array() );
 	mc_reset_subject( $post_id );
-	if ( function_exists( 'update_field' ) ) {
-		update_field( 'field_mc_topics_item', array(), $post_id );
-	}
 	mc67_dispatcher()->drain();
 	// The dispatcher's own pass can echo a write back into the ACF mirror on
 	// some paths; reset once more so the NEXT step starts from a truly clean
 	// slate rather than whatever the empty pass just settled on.
 	mc_reset_subject( $post_id );
-	if ( function_exists( 'update_field' ) ) {
-		update_field( 'field_mc_topics_item', array(), $post_id );
-	}
 }
 
 function mc67_slugs( $post_id, $taxonomy = 'mc_topic' ) {

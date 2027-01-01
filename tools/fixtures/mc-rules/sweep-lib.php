@@ -32,6 +32,7 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
 }
 
 require_once __DIR__ . '/resolve.php';
+require_once __DIR__ . '/repeat-check.php';
 
 if ( ! function_exists( 'mc_sweep_manifest' ) ) {
 	/** The mc-rules manifest (memoized for the request). */
@@ -359,10 +360,33 @@ if ( ! function_exists( 'mc_reset_post_names' ) ) {
 	}
 }
 
+if ( ! function_exists( 'mc_set_terms' ) ) {
+	/**
+	 * Give a post these terms in BOTH stores: the native one, and for mc_topic the
+	 * `mc_topics` ACF field that mirrors it on mc_item and mc_section.
+	 *
+	 * A native-only write leaves the mirror stale, and a stale mirror is not inert:
+	 * rules read both stores, and the field's own sync writes its value back over
+	 * the native terms. The result reads as a rule misbehaving.
+	 *
+	 * @param int    $post_id
+	 * @param int[]  $term_ids
+	 * @param string $taxonomy
+	 */
+	function mc_set_terms( $post_id, array $term_ids, $taxonomy = 'mc_topic' ) {
+		$post_id = (int) $post_id;
+		$mirror  = array( 'mc_item' => 'field_mc_topics_item', 'mc_section' => 'field_mc_topics_section' )[ get_post_type( $post_id ) ] ?? '';
+		if ( 'mc_topic' === $taxonomy && '' !== $mirror && function_exists( 'update_field' ) ) {
+			update_field( $mirror, $term_ids, $post_id );
+		}
+		wp_set_object_terms( $post_id, $term_ids, $taxonomy );
+	}
+}
+
 if ( ! function_exists( 'mc_reset_subject' ) ) {
 	/**
-	 * Clear a subject's taxonomy terms (both mc taxonomies) + the hierarchical
-	 * handler's tracking meta, so a scenario starts from a clean slate.
+	 * Clear a subject's taxonomy terms (both mc taxonomies, both stores) + the
+	 * hierarchical handler's tracking meta, so a scenario starts from a clean slate.
 	 *
 	 * NOTE: rules should be isolated/empty when you call this, or a live handler
 	 * re-populates the terms on the wp_set_object_terms write.
@@ -373,7 +397,7 @@ if ( ! function_exists( 'mc_reset_subject' ) ) {
 	function mc_reset_subject( $post_id, array $taxonomies = array( 'mc_topic', 'mc_flag' ) ) {
 		$post_id = (int) $post_id;
 		foreach ( $taxonomies as $tax ) {
-			wp_set_object_terms( $post_id, array(), $tax );
+			mc_set_terms( $post_id, array(), $tax );
 		}
 		delete_post_meta( $post_id, '_bws_auto_terms' );
 	}
@@ -488,6 +512,7 @@ if ( ! function_exists( 'mc_assert' ) ) {
 	 * @return bool True on pass.
 	 */
 	function mc_assert( $label, $got, $want ) {
+		mc_repeat_check( $label );
 		if ( is_array( $got ) ) {
 			sort( $got );
 		}
