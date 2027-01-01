@@ -74,6 +74,10 @@ Name each provocation that reaches the changed code and check them all: a post s
 
 Each sentence the diff adds about what the code does at runtime (in the CHANGELOG, a doc, a PHPDoc, or a test) traces to a run in the change's own record or to a harness assertion. A consequence that only follows from reading the code is flagged: say it was not measured, measure it, or drop it.
 
+### A fix that makes a rule repeatable states what the rule should keep
+
+A rule can give the same answer twice and still be wrong. The change names the expected result for a mixed input (terms at several levels, some of them ancestors of others; a title already carrying the pattern), and a test asserts that result after one pass. The sweep runner's repeat check proves only that a second pass changes nothing.
+
 ### A `require` or `include` of an `export-ignore` path is `file_exists`-guarded
 
 A path `.gitattributes` marks `export-ignore` is present in the dev checkout and absent from the released ZIP, so an unguarded `require` of it works locally and fatals on every install. The guard carries a comment saying the build strips the path. To sweep: `grep -rnE "'[^']*(tools|docs|tests|debug|scripts)/" --include=*.php includes meta-conductor.php autoload.php uninstall.php` lists every single-quoted path under those roots in shipped PHP. Each hit that reaches a `require` or `include`, directly or through a variable, needs its guard. A double-quoted path, or any other excluded root, needs its own pattern. `.gitattributes` is the only exclusion list; a new excluded root goes there and nowhere else.
