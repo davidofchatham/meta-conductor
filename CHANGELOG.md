@@ -11,6 +11,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - **A rule that restricts terms to the shallowest level no longer removes the terms it should keep.** With *Keep ancestor terms* also on, each save could strip the kept terms and leave only the top-level one. *Keep ancestor terms* now has no effect with the shallowest level, and its help text says so. Terms already removed do not come back.
 - **Scheduled and pending child posts now follow their parent's terms.** When a parent post changed, only published, draft, and private children were updated, so a scheduled child could go live with a term its parent had lost.
+- **A slug pattern that comes out empty now leaves the post's slug alone.** In *replace* mode, a pattern such as `{parent:slug}` on a post with no parent replaced a hand-set slug with one built from the title. The post now keeps the slug it has, including one the rule wrote earlier. Slugs already replaced do not come back.
+- **Pending posts are no longer saved several extra times** when the person saving cannot publish and a rule sets the slug. The slug is set when the post is published.
 
 ## [0.13.0] — 2026-12-08
 

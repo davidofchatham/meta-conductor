@@ -96,6 +96,12 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         $resolved = $this->resolve_rule_output($rule, $post_id, $post, $current_title);
         $new_slug = $resolved['slug'];
 
+        // wp_insert_post() blanks the slug of a pending post its user cannot
+        // publish, so a slug computed here would differ from the row on every pass.
+        if (($data['post_status'] ?? '') === 'pending' && !current_user_can('publish_post', $post_id)) {
+            $new_slug = null;
+        }
+
         if ($new_slug !== null) {
             $new_slug = $this->make_unique_slug($new_slug, $post_id, $post, $rule);
         }
@@ -156,7 +162,7 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
      * @param object $post          Post-shaped object the tokens read.
      * @param string $current_title Title to fall back to when the rule is silent.
      * @return array{title: string, slug: ?string, default_title: string}
-     *         `slug` is null when the rule has no slug opinion at all.
+     *         `slug` is null when the rule leaves the slug as it is.
      */
     private function resolve_rule_output(array $rule, int $post_id, object $post, string $current_title): array {
         $source = new PostTokenSource($post_id, (array) $post);
@@ -191,6 +197,9 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         } elseif (!empty($rule['title_pattern']) && !$title_held) {
             $new_slug = $default_slug; // implicit: derive slug from computed title
         }
+        // Never blank a slug: WordPress would fill it from the title, and the
+        // post would lose the slug it has.
+        if ($new_slug === '') $new_slug = null;
 
         return ['title' => $new_title, 'slug' => $new_slug, 'default_title' => $default_title];
     }
