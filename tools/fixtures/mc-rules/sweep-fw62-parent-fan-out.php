@@ -38,9 +38,6 @@
 
 require_once __DIR__ . '/sweep-lib.php';
 
-// The fixture sections have no code, so this rule's slug pattern comes out empty.
-mc_repeat_known( '/did not change but was written/', '#108' );
-
 use BWS\MetaConductor\Core\ExistingPostsApplier;
 use BWS\MetaConductor\Core\FormatDispatcher;
 use BWS\MetaConductor\Core\RuleChoice;
