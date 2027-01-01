@@ -8703,7 +8703,7 @@
             "current_title": "Kept Title",
             "out": {
                 "title": "Kept Title",
-                "slug": "",
+                "slug": null,
                 "default_title": "Kept Title"
             }
         },
@@ -8914,7 +8914,7 @@
             "out": {
                 "title": "Harbour - Coastal",
                 "slug": "harbour-coastal",
-                "default_title": "Harbour - Coastal"
+                "default_title": "Harbour"
             }
         },
         {

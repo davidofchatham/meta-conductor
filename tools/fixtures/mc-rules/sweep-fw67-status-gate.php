@@ -30,9 +30,6 @@
  */
 require_once __DIR__ . '/sweep-lib.php';
 
-// A parentless post's slug pattern comes out empty, and WordPress blanks the slug of a
-// pending post when the user cannot publish. Either way the stored slug never matches.
-mc_repeat_known( '/did not change but was written/', '#108' );
 use BWS\MetaConductor\Core\TermDispatcher;
 $step = $args[0] ?? 'run';
 if ( 'run' !== $step ) {
