@@ -41,18 +41,6 @@ final class ParentRelationship implements Relationship {
      */
     private const CHILD_STATUSES = ['publish', 'draft', 'private', 'pending', 'future'];
 
-    /**
-     * Immediate children by `"post_id|post_types"`, for the request.
-     *
-     * The fan-out is asked once per RULE per pass, so two rows over the same
-     * post types would otherwise run the same `post_parent` query twice per
-     * entity, on every entity in a chain. Nothing here writes `post_parent`, so
-     * the children of one post do not change within a request.
-     *
-     * @var array<string,int[]>
-     */
-    private array $child_cache = [];
-
     public function sources_of(int $dependent_id, array $row): array {
         $post = \get_post($dependent_id);
         if (!$post || (int) $post->post_parent <= 0) {
@@ -66,16 +54,13 @@ final class ParentRelationship implements Relationship {
      * Immediate children only. Each child's own pass fans out to ITS children,
      * so a chain of any depth is walked one level per pass by the queue, with
      * the drain's one-pass-per-entity bound as the termination argument.
+     *
+     * Not memoized here: a script can add a child partway through a request.
      */
     public function dependents_of(int $source_id, array $row): array {
         $post_types = $this->child_post_types($row);
         if (empty($post_types)) {
             return [];
-        }
-
-        $key = $source_id . '|' . implode(',', $post_types);
-        if (isset($this->child_cache[$key])) {
-            return $this->child_cache[$key];
         }
 
         $children = \get_posts([
@@ -87,7 +72,7 @@ final class ParentRelationship implements Relationship {
             'suppress_filters' => false,
         ]);
 
-        return $this->child_cache[$key] = array_map('intval', (array) $children);
+        return array_map('intval', (array) $children);
     }
 
     public function is_eligible_source(\WP_Post $post, array $row): bool {

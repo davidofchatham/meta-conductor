@@ -19,9 +19,16 @@
  *                    names a child of every type, and still writes none whose
  *                    field group is not shown (the `page`).
  *
+ *   D  late child     #105: parent inserted, child inserted, THEN the parent's
+ *                    terms set, all in one request with a drain after each; a
+ *                    `terms_from_related_post` row gives the child the terms.
+ *
+ *   E  late holder    #105 for `acf`: a holder created with raw meta after its
+ *                    source was processed still gets the source's terms.
+ *
  * Every temp post is deleted and the fixture's rules restored afterward, pass or
  * fail. Check `wp post list --post_type=mc_item --fields=ID,post_name` after
- * (untouched: this sweep only writes `mc_section` and a `page`).
+ * (untouched: this sweep writes `mc_section`, a `page`, and one temp `mc_item`).
  *
  * Usage:  wp eval-file .../sweep-fw5-parent-fan-out.php run
  * Prereq: mc-rules seeded (the `group_mc_copy_fields` group loads from schema.php).
@@ -149,6 +156,46 @@ try {
 	mcff_author( array( mcff_copy() ) );
 	$pass = mc_assert( 'C the row back: the child is named', $fd->fan_out( $p ), array( $c ) ) && $pass;
 	$pass = mc_assert( 'C …and the grandchild through the child', $fd->fan_out( $c ), array( $g ) ) && $pass;
+
+	// --- D. late child (#105) -----------------------------------------------
+	mcff_author( array( array(
+		'type'              => 'terms_from_related_post',
+		'relationship'      => 'parent',
+		'enabled'           => true,
+		'taxonomy'          => 'mc_topic',
+		'post_types'        => array( 'mc_section' ),
+		'conflict_handling' => 'replace',
+	) ) );
+	$topic = (int) get_terms( array( 'taxonomy' => 'mc_topic', 'hide_empty' => false, 'number' => 1, 'fields' => 'ids' ) )[0];
+	$lp    = mcff_section( 'FW5 Late Parent' );
+	$ids[] = $lp;
+	$lc    = mcff_section( 'FW5 Late Child', $lp );
+	$ids[] = $lc;
+	mc_set_terms( $lp, array( $topic ) );
+	mcff_drain();
+	$pass = mc_assert( 'D a child created after its parent was processed gets the parent\'s terms', wp_get_object_terms( $lc, 'mc_topic', array( 'fields' => 'ids' ) ), array( $topic ) ) && $pass;
+
+	// --- E. late holder (#105, the `acf` relationship) ----------------------
+	// A pull row with no reverse field, so holders are found by meta query. The
+	// holder's field is raw meta: `update_field()` would not show a stale memo.
+	mcff_author( array( array(
+		'type'              => 'terms_from_related_post',
+		'relationship'      => 'acf',
+		'enabled'           => true,
+		'taxonomy'          => 'mc_topic',
+		'acf_field_name'    => 'mc_section:mc_related_items:field_mc_related_items',
+		'conflict_handling' => 'replace',
+		'post_status'       => array(),
+	) ) );
+	$item  = wp_insert_post( array( 'post_type' => 'mc_item', 'post_status' => 'publish', 'post_title' => 'FW5 Late Source' ) );
+	$ids[] = $item;
+	mcff_drain();
+	$holder = wp_insert_post( array( 'post_type' => 'mc_section', 'post_status' => 'publish', 'post_title' => 'FW5 Late Holder', 'meta_input' => array( 'mc_related_items' => array( $item ) ) ) );
+	$ids[]  = $holder;
+	mcff_drain();
+	mc_set_terms( $item, array( $topic ) );
+	mcff_drain();
+	$pass = mc_assert( 'E a holder created after its source was processed gets the source\'s terms', wp_get_object_terms( $holder, 'mc_topic', array( 'fields' => 'ids' ) ), array( $topic ) ) && $pass;
 } finally {
 	foreach ( array_reverse( $ids ) as $id ) {
 		wp_delete_post( $id, true );

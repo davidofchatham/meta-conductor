@@ -22,8 +22,8 @@ if (!defined('ABSPATH')) {
  *
  * This class owns the graph and the capture of what a write destroys:
  *
- *   - the holder/direction model, the three reverse-lookup tiers and their memo,
- *     and the field-to-target-types memo;
+ *   - the holder/direction model, the three reverse-lookup tiers, and the
+ *     field-to-target-types memo;
  *   - the SEVER CAPTURE: `capture_removed_dependents()` and
  *     `capture_deleted_post()` record, while the old relationship is still
  *     readable, which dependents lost a source; `is_severed()` answers for one
@@ -68,19 +68,6 @@ final class AcfRelationship implements Relationship {
      * @var array<int,true>
      */
     private array $pending_marks = [];
-
-    /**
-     * Per-request memo of tier-3 reverse-lookup results, keyed
-     * `"{related_id}:{holder_type}:{field_name}"`.
-     *
-     * A pass runs EVERY row against the entity, so a site with several rows
-     * would otherwise repeat the unindexed scan once per row per entity. It
-     * caches only the holder SET, never a write decision, and is dropped where
-     * the graph is about to change (a managed field write, a delete).
-     *
-     * @var array<string,int[]>
-     */
-    private array $reverse_lookup_cache = [];
 
     /**
      * Per-request memo of ACF field → target post types, keyed by selector.
@@ -389,13 +376,7 @@ final class AcfRelationship implements Relationship {
         // they are SOURCES (so the post to recompute is this one).
         $dependent_rules = [];
         $self_rules      = [];
-        $managed = false;
         foreach ($rules as $rule) {
-            // Any claim's graph changes with this write, so the memo below is
-            // dropped for all of them; only an Owning row records a sever.
-            $managed = $managed
-                || (string) ($rule['acf_field_name'] ?? '') === $field_name
-                || $this->field_is_reverse_of($field_name, $rule);
             if (!$this->owns($rule)) {
                 continue; // contributing / deferring never remove
             }
@@ -412,19 +393,9 @@ final class AcfRelationship implements Relationship {
                 $dependent_rules[] = $rule; // pull, source end (B8)
             }
         }
-        if ($managed) {
-            $this->reverse_lookup_cache = [];
-        }
         if (empty($dependent_rules) && empty($self_rules)) {
             return $value;
         }
-
-        // A field THIS plugin manages is being written ⇒ the relationship graph
-        // is about to change ⇒ drop the tier-3 reverse-lookup memo so the pass
-        // does not resolve sources against the pre-edit graph. Placed AFTER the
-        // row guard so an unrelated relationship-field save site-wide doesn't
-        // needlessly bust the cache. (PR#24 round 5 #2, round 7 #1)
-        $this->reverse_lookup_cache = [];
 
         // Read the OLD value. acf/update_value (priority 5) fires before the new
         // value is written, so get_field() returns the old DB value TODAY, but
@@ -512,11 +483,6 @@ final class AcfRelationship implements Relationship {
 
             $this->record_sever($rule, $dependents);
         }
-
-        // The graph is about to lose a node, so every memoized holder set may be
-        // wrong from here on. Cleared AFTER the capture: the capture's own
-        // lookups are the last ones entitled to the pre-delete graph. (round 5 #2)
-        $this->reverse_lookup_cache = [];
     }
 
     /**
@@ -721,14 +687,8 @@ final class AcfRelationship implements Relationship {
             return [];
         }
 
-        // Per-request memo: a pass asks once per row per entity, so without it
-        // this unindexed scan repeats across a rule set and across a drain.
-        // (PR#24 round 5 #2)
-        $cache_key = $related_id . ':' . $holder_type . ':' . $field_name;
-        if (isset($this->reverse_lookup_cache[$cache_key])) {
-            return $this->reverse_lookup_cache[$cache_key];
-        }
-
+        // Not memoized: a script can add a holder partway through a request.
+        //
         // LIKE on the bare ID (NOT quote-wrapped). ACF serializes a
         // relationship/post-object value as an INTEGER array (`a:1:{i:0;i:42;}`),
         // so a `"42"` pattern (STRING serialization) never matches modern ACF.
@@ -757,7 +717,6 @@ final class AcfRelationship implements Relationship {
             }
         }
 
-        $this->reverse_lookup_cache[$cache_key] = $matches;
         return $matches;
     }
 

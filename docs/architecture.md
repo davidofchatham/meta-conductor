@@ -513,8 +513,8 @@ The contract is `sources_of()`, `dependents_of()`, `is_eligible_source()`, `is_e
 
 | Relationship | Graph | Status gate | Owns |
 |---|---|---|---|
-| `parent` | a post and its `post_parent` | the written post AND the parent are gated by the row's `post_status` | the memoized immediate-children query; no sever capture |
-| `acf` | a post and the posts an ACF relationship or post-object field names | the source only; a gated-out source is absent (`SourceGate`), so a dependent whose sources are all gated out is skipped, never emptied | holder and direction (push or pull), the reverse-lookup tiers and their request-lifetime memos, the field-to-target-types memo, the sever capture with its drain channel and rule-keyed record |
+| `parent` | a post and its `post_parent` | the written post AND the parent are gated by the row's `post_status` | an immediate-children query; no sever capture |
+| `acf` | a post and the posts an ACF relationship or post-object field names | the source only; a gated-out source is absent (`SourceGate`), so a dependent whose sources are all gated out is skipped, never emptied | holder and direction (push or pull), the reverse-lookup tiers, the field-to-target-types memo, the sever capture with its drain channel and rule-keyed record |
 
 Source order is part of the contract for a rule that takes ONE source (the field copy takes the first eligible source holding a value). `sources_of()` returns pull sources in the field's own order and push sources in the reverse field's order when the lookup resolves through a bidirectional or reverse field (tiers 1 and 2); tier 3 has no order of its own, so its query sorts by ascending post ID rather than leaving the winner to the database.
 
