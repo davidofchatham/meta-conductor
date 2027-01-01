@@ -20,7 +20,7 @@ Two rules that decide the first column, both stricter than the skills' defaults:
 Repo is `davidofchatham/meta-conductor` (public). Use the `gh` CLI; it infers the repo when run inside the clone.
 
 - **Create**: `gh issue create --title "..." --body "..."`. Heredoc for multi-line bodies.
-- **Read**: `gh issue view <number> --comments`.
+- **Read**: `gh issue view <number> --json title,body,labels,comments`. With `--comments` in place of `--json`, the body is left out.
 - **List**: `gh issue list --state open --json number,title,body,labels,comments --jq '[.[] | {number, title, body, labels: [.labels[].name], comments: [.comments[].body]}]'` with `--label` / `--state` filters as needed.
 - **Comment**: `gh issue comment <number> --body "..."`
 - **Label**: `gh issue edit <number> --add-label "..."` / `--remove-label "..."`
@@ -51,7 +51,7 @@ The spec for in-flight work is `.scratch/<slug>/spec.md`. Its build tickets are 
 ## Skill hooks
 
 - **"publish to the issue tracker"** → route by the table at the top. A spec from `/to-spec` is a file at `.scratch/<slug>/spec.md`; tickets from `/to-tickets` are files under `.scratch/<slug>/issues/`; a bug is a `gh issue create`; anything else is an `FW-N` row.
-- **"fetch the relevant ticket"** → read the file at the referenced path, or `gh issue view <number> --comments` for a `#n`. The user normally passes the path or number directly.
+- **"fetch the relevant ticket"** → read the file at the referenced path, or `gh issue view <number> --json title,body,labels,comments` for a `#n`. The user normally passes the path or number directly.
 - **"apply the `ready-for-agent` label"** on a local ticket → write `Status: ready-for-agent`.
 
 ## Pull requests as a triage surface

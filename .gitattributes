@@ -1,5 +1,5 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# Auto detect text files; LF in the repository and in every checkout
+* text=auto eol=lf
 
 # SINGLE SOURCE OF TRUTH for what ships in the release ZIP. The build is
 # `git archive` (.github/workflows/release.yml), which reads ONLY the
