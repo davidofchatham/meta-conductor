@@ -16,6 +16,8 @@ final class TitleRecovery {
     /**
      * Stands in for the base title, to read what a pattern puts around it. A
      * private-use character, which no real title is expected to hold.
+     *
+     * @since Unreleased
      */
     private const BASE_MARK = "\u{E000}";
 
@@ -23,6 +25,7 @@ final class TitleRecovery {
     private readonly \Closure $balance;
 
     /**
+     * @since Unreleased
      * @param callable|null $filter  string -> string, a title as filtered for a
      *                               user without `unfiltered_html`; `wp_kses`
      *                               when null.
@@ -44,6 +47,8 @@ final class TitleRecovery {
      * WordPress filters a title only for a user without `unfiltered_html`:
      * `R&D` is stored as `R&amp;D`, and `H<sub>2</sub>O` as `H2O`. Compared
      * unfiltered, a title saved by one kind of user looks edited to the next.
+     *
+     * @since Unreleased
      */
     public function same_title(string $a, string $b): bool {
         return ($this->filter)($a) === ($this->filter)($b);
@@ -52,6 +57,7 @@ final class TitleRecovery {
     /**
      * The base title: what the author typed, without what the rule added.
      *
+     * @since Unreleased
      * @param string   $pattern   Title pattern, holding `{default_title}`.
      * @param string   $submitted Title the post holds now.
      * @param string   $applied   Title the rule wrote last time; '' when none.
@@ -83,7 +89,7 @@ final class TitleRecovery {
             if ($unprefixed === $submitted) $stripped = $this->strip_end($stripped, $now[0], true);
             if ($base === $unprefixed) $stripped = $this->strip_end($stripped, $now[1], false);
             if ($stripped !== $base && str_contains(
-                $this->folded($render(trim($stripped), true)), $this->folded($base)
+                $this->folded($render(trim($stripped), true)), $this->folded($this->collapsed($base))
             )) {
                 $base = $stripped;
             }
@@ -103,11 +109,11 @@ final class TitleRecovery {
      * pattern has it, which can be wrong with text on both sides; record the
      * added text itself if that ever matters.
      *
+     * @since Unreleased
      * @return string[] Prefix, suffix.
      */
     private function recorded_ends(string $pattern, string $raw, string $applied): array {
-        // TokenEngine collapses spaces, so the base is looked for the same way.
-        $raw     = preg_replace('/\s{2,}/', ' ', ($this->filter)($raw));
+        $raw     = $this->collapsed(($this->filter)($raw));
         $applied = ($this->filter)($applied);
         if ($raw === '') {
             return ['', ''];
@@ -126,6 +132,8 @@ final class TitleRecovery {
      * cut is one whose two halves, each folded, are the text and the remainder
      * of the folded whole. Where the filter drops a tag beside the cut there are
      * several, and the first that leaves no half tag pair is taken.
+     *
+     * @since Unreleased
      */
     private function strip_end(string $title, string $affix, bool $at_start): string {
         $affix = $this->folded($affix);
@@ -153,7 +161,20 @@ final class TitleRecovery {
         return $first ?? $title;
     }
 
-    /** A title as filtered, with letter case folded. */
+    /**
+     * Spaces as TokenEngine leaves them, to find a typed base in rendered text.
+     *
+     * @since Unreleased
+     */
+    private function collapsed(string $title): string {
+        return preg_replace('/\s{2,}/', ' ', $title);
+    }
+
+    /**
+     * A title as filtered, with letter case folded.
+     *
+     * @since Unreleased
+     */
     private function folded(string $title): string {
         return mb_convert_case(($this->filter)($title), MB_CASE_FOLD_SIMPLE);
     }

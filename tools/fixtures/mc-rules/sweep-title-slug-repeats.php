@@ -218,6 +218,8 @@ try {
 			$rule( 'Event: {default_title} - {meta:mctsr_code}' );
 			$id   = $create( 'Event: Alpha', $code( 'x' ) );
 			$pass = mc_assert( 'half the text already there', get_post( $id )->post_title, 'Event: Alpha - x' ) && $pass;
+			$id   = $create( 'Event: My  Talk', $code( 'x' ) );
+			$pass = mc_assert( 'and a base with doubled spaces', get_post( $id )->post_title, 'Event: My Talk - x' ) && $pass;
 			break;
 
 		default:

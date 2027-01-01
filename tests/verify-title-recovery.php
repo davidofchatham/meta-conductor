@@ -14,8 +14,10 @@
  *   - A base the added text repeats, with text on both sides, can leave the old
  *     suffix in the base when the field changes in the same save.
  *   - A recorded base that already holds the suffix keeps it.
- *   - With no record, text around a base with doubled spaces stays in it, and
- *     the rule adds it again.
+ *   - With no record, only doubled spaces in the base are allowed for. Doubled
+ *     spaces in the prefix's own words, or a tab or non-breaking space after
+ *     it, make the rule add the prefix again; doubled spaces in the suffix
+ *     leave it in the base.
  *
  * Run:  php tests/verify-title-recovery.php   (local PHP CLI, no WP needed)
  *
@@ -125,11 +127,6 @@ foreach ($patterns as $pattern) {
                 unset($cases['retitled, text removed']);
             }
 
-            // Known limit: no record, and doubled spaces in the base.
-            if (str_contains($new, '  ')) {
-                unset($cases['carried before the first run']);
-            }
-
             foreach ($cases as $name => [$submitted, $was, $raw, $code]) {
                 $base = $recover($pattern, $submitted, $was, $raw, $code);
                 $want = $name === 'untouched' ? $old : $new;
@@ -148,7 +145,7 @@ $p = 'Event: {default_title} - {meta:code}';
 $check('only the prefix kept', $recover($p, 'Event: Beta', 'Event: Alpha - x', 'Alpha', 'x'), 'Beta');
 $check('only the suffix kept', $recover($p, 'Beta - x', 'Event: Alpha - x', 'Alpha', 'x'), 'Beta');
 
-// --- The four found in review of #110. --------------------------------------
+// --- Where the rule's text and the author's words can be confused. ----------
 
 $check('a base with doubled spaces',
     $recover('{default_title} - {meta:code}', 'New - x', 'My Talk - x', 'My  Talk', 'y'), 'New');
@@ -160,9 +157,13 @@ foreach (['{default_title}<sup>1</sup>', '<sub>x</sub>{default_title}'] as $p) {
 }
 $check('"The The Band" loses the rule\'s word only',
     $recover('The {default_title}', 'The The Band', 'The Group', 'Group', ''), 'The Band');
+$check('"The Band Band" loses the rule\'s word only',
+    $recover('{default_title} Band', 'The Band Band', 'Group Band', 'Group', ''), 'The Band');
 
 // --- Other rules. -----------------------------------------------------------
 
+$check('no record, a base with doubled spaces',
+    $recover('Event: {default_title}', 'Event: My  Talk', '', '', ''), 'My  Talk');
 $p = '{default_title} - {meta:code}';
 $check('letter case is ignored', $recover($p, 'Beta - X', 'Alpha - x', 'Alpha', 'x'), 'Beta');
 $check('the new field value typed by the author comes off', $recover($p, 'Beta - y', 'Alpha - x', 'Alpha', 'y'), 'Beta');
@@ -183,8 +184,12 @@ $check('LIMIT: edited added text is the author\'s own', $recover($p, 'Beta - q',
 $check('LIMIT: a base the suffix repeats, field changed too',
     $recover('Go {default_title} - {meta:code}', 'Go New - x', 'Go x - x', 'x', 'y'), 'New - x');
 $check('LIMIT: a recorded base holding the suffix keeps it', $recover($p, 'Beta - x', 'Beta - x', 'Beta - x', 'y'), 'Beta - x');
-$check('LIMIT: no record, a base with doubled spaces',
-    $recover('Event: {default_title}', 'Event: My  Talk', '', '', ''), 'Event: My  Talk');
+foreach (['Big  Day: Talk', "Big Day:\tTalk", "Big Day:\u{A0}Talk"] as $title) {
+    $check('LIMIT: no record, other whitespace in or after the prefix: ' . json_encode($title),
+        $recover('Big Day: {default_title}', $title, '', '', ''), $title);
+}
+$check('LIMIT: no record, a doubled space in the suffix',
+    $recover($p, 'Talk -  x', '', '', 'x'), 'Talk -  x');
 
 // --- Report. ----------------------------------------------------------------
 
@@ -193,5 +198,5 @@ if ($fail) {
     foreach (array_slice($fail, 0, 40) as $f) { fwrite(STDERR, "  \xE2\x9C\x97 $f\n"); }
     exit(1);
 }
-fwrite(STDOUT, "TITLE-RECOVERY OK — all $total assertions passed (pattern x base matrix, the #110 review cases, known limits).\n");
+fwrite(STDOUT, "TITLE-RECOVERY OK — all $total assertions passed (pattern x base matrix, confusable text, known limits).\n");
 exit(0);

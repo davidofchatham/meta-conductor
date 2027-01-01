@@ -241,7 +241,8 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
      * edit the title, or is it the one the rule produced? It is compared with a
      * value read back OUT of the post row, so it records the title as
      * `wp_insert_post()` will store it, site filters on `title_save_pre` included.
-     * `TitleRecovery::same_title()` then allows for a later save by a different kind of user.
+     * `TitleRecovery::same_title()` then allows for a later save by a different
+     * kind of user.
      *
      * Predicted here because an applier writes nothing and has no post-write
      * seam to read the row back from.
