@@ -102,6 +102,7 @@ $classes = [
     'BWS\\MetaConductor\\Tokens\\OutputPolicy',
     'BWS\\MetaConductor\\Tokens\\SlugLadder',
     'BWS\\MetaConductor\\Tokens\\FlatSlug',
+    'BWS\\MetaConductor\\Tokens\\TitleRecovery',
     // Relationships\ (FW-61 02) — the graph both flavors of terms-from-related-post read.
     'BWS\\MetaConductor\\Relationships\\ParentRelationship',
     'BWS\\MetaConductor\\Relationships\\AcfRelationship',

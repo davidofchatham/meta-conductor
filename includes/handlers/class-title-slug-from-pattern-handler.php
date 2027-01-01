@@ -6,6 +6,7 @@ use BWS\MetaConductor\Tokens\FlatSlug;
 use BWS\MetaConductor\Tokens\OutputPolicy;
 use BWS\MetaConductor\Tokens\PostTokenSource;
 use BWS\MetaConductor\Tokens\SlugLadder;
+use BWS\MetaConductor\Tokens\TitleRecovery;
 use BWS\MetaConductor\Tokens\TokenEngine;
 
 if (!defined('ABSPATH')) exit;
@@ -39,14 +40,6 @@ if (!defined('ABSPATH')) exit;
  * Field effects ride the $data seam).
  */
 class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
-
-    /**
-     * Stands in for the base title, to read what a pattern puts around it. A
-     * private-use character, which no real title is expected to hold.
-     *
-     * @since Unreleased
-     */
-    private const BASE_MARK = "\u{E000}";
 
     // -------------------------------------------------------------------------
     // Required abstracts
@@ -192,7 +185,7 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
             // Never blank a title, and never rewrite one that differs only by
             // what WordPress filters for some users: each user's save would
             // undo the other's.
-            if ($new_title === '' || $this->same_title($new_title, $current_title)) $new_title = $current_title;
+            if ($new_title === '' || (new TitleRecovery())->same_title($new_title, $current_title)) $new_title = $current_title;
         }
 
         // --- Slug ---
@@ -248,7 +241,7 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
      * edit the title, or is it the one the rule produced? It is compared with a
      * value read back OUT of the post row, so it records the title as
      * `wp_insert_post()` will store it, site filters on `title_save_pre` included.
-     * `same_title()` then allows for a later save by a different kind of user.
+     * `TitleRecovery::same_title()` then allows for a later save by a different kind of user.
      *
      * Predicted here because an applier writes nothing and has no post-write
      * seam to read the row back from.
@@ -265,28 +258,6 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         return (string) wp_unslash(
             sanitize_post_field('post_title', wp_slash($title), $post_id, 'db')
         );
-    }
-
-    /**
-     * Whether two titles are one title, whoever saved each.
-     *
-     * WordPress filters a title only for a user without `unfiltered_html`:
-     * `R&D` is stored as `R&amp;D`, and `H<sub>2</sub>O` as `H2O`. Compared
-     * unfiltered, a title saved by one kind of user looks edited to the next.
-     *
-     * @since Unreleased
-     */
-    private function same_title(string $a, string $b): bool {
-        return $this->filtered($a) === $this->filtered($b);
-    }
-
-    /**
-     * A title as WordPress filters it for a user without `unfiltered_html`.
-     *
-     * @since Unreleased
-     */
-    private function filtered(string $title): string {
-        return wp_kses($title, 'title_save_pre');
     }
 
     // -------------------------------------------------------------------------
@@ -606,112 +577,13 @@ class TitleSlugFromPatternHandler extends UnifiedHandlerBase {
         // what the row holds: the pass runs AFTER the row is written and before
         // anything of ours has touched it, so the pre-write capture the
         // `wp_insert_post_data` filter needed has nothing left to capture (#64).
-        $submitted = (string) $post->post_title;
-        $applied   = (string) get_post_meta($post_id, '_bws_applied_title', true);
-        $raw       = (string) get_post_meta($post_id, '_bws_raw_title', true);
-
-        // Title untouched (only a source field or the pattern moved): the stored base.
-        if ($applied !== '' && $this->same_title($submitted, $applied)) {
-            return $raw !== '' ? $raw : $submitted;
-        }
-
-        // Retitled. Take off what the rule added last time: the field or the
-        // pattern may have changed in the same save, so what it would add now is
-        // not what the title carries.
-        [$prefix, $suffix] = $this->recorded_ends($pattern, $raw, $applied);
-        $unprefixed = $this->strip_end($submitted, $prefix, true);
-        $base       = $this->strip_end($unprefixed, $suffix, false);
-
-        // At an end that gave nothing, take off what the rule would add now: the
-        // title carried it before the rule first ran, or its author typed the
-        // field's new value too. Only when the rule puts it back, which it does
-        // not where the rest also holds the value ("2026 Report 2026").
-        $now = explode(self::BASE_MARK, $this->render($pattern, $source, false, self::BASE_MARK, false), 2);
-        if (count($now) === 2) {
-            $stripped = $base;
-            if ($unprefixed === $submitted) $stripped = $this->strip_end($stripped, $now[0], true);
-            if ($base === $unprefixed) $stripped = $this->strip_end($stripped, $now[1], false);
-            if ($stripped !== $base && str_contains(
-                $this->folded($this->render($pattern, $source, false, trim($stripped))), $this->folded($base)
-            )) {
-                $base = $stripped;
-            }
-        }
-
-        $base = trim($base);
-
-        return $base === '' ? $submitted : $base;
-    }
-
-    /**
-     * The text the rule put before and after the base last time, as filtered:
-     * the applied title around the recorded base. Two empty strings when there
-     * is no record or the base is not found in it.
-     *
-     * shortcut: a base that the added text repeats is taken at the end the
-     * pattern has it, which can be wrong with text on both sides; record the
-     * added text itself if that ever matters.
-     *
-     * @since Unreleased
-     * @return string[] Prefix, suffix.
-     */
-    private function recorded_ends(string $pattern, string $raw, string $applied): array {
-        // render() collapses spaces, so the base is looked for the same way.
-        $raw     = preg_replace('/\s{2,}/', ' ', $this->filtered($raw));
-        $applied = $this->filtered($applied);
-        if ($raw === '') {
-            return ['', ''];
-        }
-        $at = str_starts_with($pattern, '{default_title}') ? strpos($applied, $raw) : strrpos($applied, $raw);
-
-        return $at === false ? ['', ''] : [substr($applied, 0, $at), substr($applied, $at + strlen($raw))];
-    }
-
-    /**
-     * A title without the given text at its start or its end. Letter case and
-     * WordPress's per-user filtering are ignored in the match; the rest is
-     * returned as typed.
-     *
-     * The title and the text can differ in length (`&` against `&amp;`), so the
-     * cut is one whose two halves, each folded, are the text and the remainder
-     * of the folded whole. Where the filter drops a tag beside the cut there are
-     * several, and the first that leaves no half tag pair is taken.
-     *
-     * @since Unreleased
-     */
-    private function strip_end(string $title, string $affix, bool $at_start): string {
-        $affix = $this->folded($affix);
-        $whole = $this->folded($title);
-        if ($affix === '' || !($at_start ? str_starts_with($whole, $affix) : str_ends_with($whole, $affix))) {
-            return $title;
-        }
-        $rest  = $at_start ? substr($whole, strlen($affix)) : substr($whole, 0, -strlen($affix));
-        $first = null;
-
-        for ($taken = 1, $length = mb_strlen($title); $taken <= $length; $taken++) {
-            $cut  = $at_start ? $taken : $length - $taken;
-            $head = mb_substr($title, 0, $cut);
-            $tail = mb_substr($title, $cut);
-            if ([$this->folded($head), $this->folded($tail)] !== ($at_start ? [$affix, $rest] : [$rest, $affix])) {
-                continue;
-            }
-            $kept = $at_start ? $tail : $head;
-            if (force_balance_tags($kept) === $kept) {
-                return $kept;
-            }
-            $first ??= $kept;
-        }
-
-        return $first ?? $title;
-    }
-
-    /**
-     * A title as filtered, with letter case folded.
-     *
-     * @since Unreleased
-     */
-    private function folded(string $title): string {
-        return mb_convert_case($this->filtered($title), MB_CASE_FOLD_SIMPLE);
+        return (new TitleRecovery())->base(
+            $pattern,
+            (string) $post->post_title,
+            (string) get_post_meta($post_id, '_bws_applied_title', true),
+            (string) get_post_meta($post_id, '_bws_raw_title', true),
+            fn(string $base, bool $guard): string => $this->render($pattern, $source, false, $base, $guard)
+        );
     }
 
     // -------------------------------------------------------------------------
