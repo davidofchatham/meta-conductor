@@ -34,6 +34,9 @@
  * FW-3 02 made the combined `Y-m-dTH:i(:s)` shape strict: the `d_t*` resolver
  * rows were captured after that change and spliced in, the other rows kept.
  *
+ * #108 and #109: two `rules` rows were edited by hand. An empty slug pattern is
+ * null, and a title already carrying the suffix gives its base.
+ *
  * NON-MUTATING: no post is saved and no option written.
  *
  * Run (the plugin mount is read-only, so the fixture is written from stdout):
@@ -250,7 +253,7 @@ $cases = [
     [$prefix,      [], 'Harbor Report 2026'],
     [$replace,     $common, 'Harbor Report'],
     [$dt_prefix,   $common, 'Harbor'],
-    // Idempotency: no meta yet; unedited re-pass; edited title (inverse strip); brand-new title.
+    // Idempotency: no meta yet; unedited re-pass; edited title; brand-new title.
     [$dt_suffix,   $common, 'Harbor'],
     [$dt_suffix,   $common + ['_bws_applied_title' => 'Harbor - Coastal', '_bws_raw_title' => 'Harbor'], 'Harbor - Coastal'],
     [$dt_suffix,   $common + ['_bws_applied_title' => 'Harbor - Coastal', '_bws_raw_title' => 'Harbor'], 'Harbour - Coastal'],

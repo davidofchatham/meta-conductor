@@ -59,7 +59,7 @@ run 61-appliers related ordered ordered-swap publish ghost-setup ghost restore
 run 62-propagation pull remove claim order order-swap restore
 run 63-acf-reference order order-swap sever-a sever-b bare-a bare-b bare-c pull defer scope identity-a identity-b identity-key cross-a cross-b restore
 run 64-format terms provoke bulk idempotent s1 s2 separators restore
-run title-slug-repeats empty-slug pending backslash
+run title-slug-repeats empty-slug pending backslash users retitle unrecorded
 run 65-collisions seeded config surfaces restore
 run 67-cross-order order order-swap restore
 run 67-post-status standard source-gate restore
