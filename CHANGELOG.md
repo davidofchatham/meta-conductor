@@ -18,6 +18,8 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **A title with a backslash no longer gets a title rule's text twice** when a field in the pattern changes.
 - **Titles already doubled by any of these stay as they are.** Correct them by hand.
 - **Terms are no longer saved under the wrong name for a nested ACF taxonomy field.** For a field inside a Group, Repeater, or prefixed Clone field, rules wrote a hidden value under the bare subfield name; they now leave these fields alone. A taxonomy field from a *Seamless* Clone field with no name prefix is now written. Hidden values already saved stay in the database.
+- **Fields from a *Seamless* Clone field are now copied and computed.** *Set a field from a related post* and *Computed field* listed these fields but never wrote them. A field from a Clone field with a name prefix is now left out of the settings.
+- **An *Owning* copy rule no longer empties its target when its source field is gone.** If the source field was deleted, the rule treated it as empty and cleared the target; it now does nothing.
 
 ## [0.13.0] — 2026-12-08
 

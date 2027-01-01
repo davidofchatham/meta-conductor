@@ -2,6 +2,7 @@
 
 namespace BWS\MetaConductor\Handlers;
 
+use BWS\MetaConductor\Core\AcfField;
 use BWS\MetaConductor\Admin\Config\ConfigHelpers;
 use BWS\MetaConductor\RuleTypes\Registry;
 use BWS\MetaConductor\Tokens\OutputPolicy;
@@ -74,7 +75,8 @@ class FieldFromPatternHandler extends UnifiedHandlerBase {
             return null;
         }
 
-        $name = ConfigHelpers::acf_field_name($key);
+        $field = AcfField::get($key);
+        $name  = (string) ($field['name'] ?? '');
         if ($name === '' || !$shown($key)) {
             return null;
         }
@@ -93,7 +95,7 @@ class FieldFromPatternHandler extends UnifiedHandlerBase {
             self::policy($rule),
             ['default_title' => (string) ($data['post_title'] ?? '')]
         );
-        $data['field_keys'][$name] = $key;
+        $data['field_keys'][$name] = $field['write_key'];
 
         return $data;
     }
@@ -108,25 +110,29 @@ class FieldFromPatternHandler extends UnifiedHandlerBase {
     private function apply_to_rows(array $data, int $post_id, array $row, array $rule, string $pattern): ?array {
         $repeater_key = $row['repeater'];
         $sub_key      = $row['sub'];
-        $repeater     = $repeater_key !== '' ? \acf_get_field($repeater_key) : false;
+        $repeater     = AcfField::get($repeater_key);
 
-        if (!is_array($repeater) || ($repeater['type'] ?? '') !== 'repeater') {
+        if ($repeater === null || ($repeater['type'] ?? '') !== 'repeater') {
             return null;
         }
+        $repeater_key = $repeater['write_key'];
 
         // The subfield must be a DIRECT child of the repeater. Read from the
         // repeater's own field list, not the subfield's `parent`: ACF stores a
         // parent KEY for local fields but a post ID for UI-built ones.
-        $fields = (array) \acf_get_fields($repeater);
+        // `sub_fields` first: a seamless Clone's compound key lists no children.
+        $fields = (array) ($repeater['sub_fields'] ?? \acf_get_fields($repeater));
         $sub    = null;
         foreach ($fields as $field) {
             if (($field['key'] ?? '') === $sub_key) {
-                $sub = $field;
+                $sub = AcfField::resolve($field);
             }
         }
         if ($sub === null || !in_array($sub['type'] ?? '', ConfigHelpers::COMPUTED_TARGET_TYPES, true)) {
             return null;
         }
+
+        $sub_key = $sub['write_key'];
 
         $rows = (int) get_post_meta($post_id, (string) $repeater['name'], true);
         if ($rows < 1) {

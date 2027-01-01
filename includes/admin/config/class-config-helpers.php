@@ -11,6 +11,7 @@
 
 namespace BWS\MetaConductor\Admin\Config;
 
+use BWS\MetaConductor\Core\AcfField;
 use BWS\MetaConductor\Handlers\TermsFromDateWindowHandler;
 use BWS\MetaConductor\Relationships\AcfRelationship;
 use BWS\MetaConductor\RuleTypes\FieldFromPatternRules;
@@ -930,9 +931,12 @@ class ConfigHelpers {
             foreach ((array) acf_get_field_groups(['post_type' => $post_type]) as $group) {
                 foreach ((array) acf_get_fields($group['key']) as $field) {
                     $key = (string) ($field['key'] ?? '');
+                    if (AcfField::resolve($field) === null) {
+                        continue;
+                    }
                     if ($key !== '' && ($field['type'] ?? '') === 'repeater') {
                         // One entry per writable DIRECT subfield; the pair is the option key.
-                        foreach ((array) acf_get_fields($field) as $sub) {
+                        foreach ((array) ($field['sub_fields'] ?? acf_get_fields($field)) as $sub) {
                             $sub_key = (string) ($sub['key'] ?? '');
                             if ($sub_key !== '' && in_array($sub['type'] ?? '', self::COMPUTED_TARGET_TYPES, true)) {
                                 $rows_cache[FieldFromPatternRules::ROW_PREFIX . $key . '|' . $sub_key]
@@ -995,7 +999,8 @@ class ConfigHelpers {
             foreach ((array) acf_get_field_groups(['post_type' => $post_type]) as $group) {
                 foreach ((array) acf_get_fields($group['key']) as $field) {
                     $key = (string) ($field['key'] ?? '');
-                    if ($key === '' || in_array($field['type'] ?? '', self::NON_VALUE_TYPES, true)) {
+                    if ($key === '' || in_array($field['type'] ?? '', self::NON_VALUE_TYPES, true)
+                        || AcfField::resolve($field) === null) {
                         continue;
                     }
                     $cache[$key]['label'] ??= sprintf('%s (%s)', $field['label'] ?? $field['name'], $field['name'] ?? '')
@@ -1064,7 +1069,7 @@ class ConfigHelpers {
             if ($key === '') {
                 continue;
             }
-            $field         = \acf_get_field($key);
+            $field         = AcfField::get($key);
             $options[$key] = $label . (is_array($field) ? ' (' . ($field['type'] ?? '') . ')' : '');
         }
 
@@ -1123,13 +1128,7 @@ class ConfigHelpers {
      * @return string Unescaped.
      */
     public static function acf_field_label(string $key): string {
-        if ($key === '' || !function_exists('acf_get_field')) {
-            return '';
-        }
-
-        $field = \acf_get_field($key);
-
-        return is_array($field) ? (string) ($field['label'] ?? '') : '';
+        return (string) (AcfField::get($key)['label'] ?? '');
     }
 
     /**
@@ -1153,12 +1152,6 @@ class ConfigHelpers {
      * @return string
      */
     public static function acf_field_name(string $key): string {
-        if ($key === '' || !function_exists('acf_get_field')) {
-            return '';
-        }
-
-        $field = \acf_get_field($key);
-
-        return is_array($field) ? (string) ($field['name'] ?? '') : '';
+        return (string) (AcfField::get($key)['name'] ?? '');
     }
 }

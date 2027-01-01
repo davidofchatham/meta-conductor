@@ -20,6 +20,7 @@
 
 namespace BWS\MetaConductor\Handlers;
 
+use BWS\MetaConductor\Core\AcfField;
 use BWS\MetaConductor\Admin\Config\ConfigHelpers;
 use BWS\MetaConductor\Relationships\AcfRelationship;
 use BWS\MetaConductor\Relationships\SourceGate;
@@ -148,20 +149,24 @@ class FieldFromRelatedPostHandler extends UnifiedHandlerBase {
         // An ACF target must exist, be shown on the receiving type (this is what
         // *Same* needs too) and, when it is not the source itself, have the
         // source's field type. A meta target is its name, written by MetaWriter.
-        $key  = $target['key'];
-        $name = $target['name'];
+        $key    = $target['key'];
+        $name   = $target['name'];
+        $source = $source_key !== '' ? AcfField::get($source_key) : null;
+        if ($source_key !== '' && $source === null) {
+            return null;
+        }
+        // From here `$key` is the one ACF writes by.
         if ($key !== '') {
-            $field = \acf_get_field($key);
-            $name  = is_array($field) ? (string) ($field['name'] ?? '') : '';
+            $field = AcfField::get($key);
+            $name  = (string) ($field['name'] ?? '');
             if ($name === '' || !ConfigHelpers::acf_field_shown_on($key, $post_type)) {
                 return null;
             }
-            if ($source_key !== '' && $key !== $source_key) {
-                $source = \acf_get_field($source_key);
-                if (!is_array($source) || ($source['type'] ?? null) !== ($field['type'] ?? '')) {
-                    return null;
-                }
+            if ($source !== null && $key !== $source_key
+                && ($source['type'] ?? null) !== ($field['type'] ?? '')) {
+                return null;
             }
+            $key = $field['write_key'];
         }
 
         // One source counts: the first, in the relationship's order, that holds
@@ -169,7 +174,7 @@ class FieldFromRelatedPostHandler extends UnifiedHandlerBase {
         $value = null;
         foreach ($sources as $source_post) {
             $value = $source_key !== ''
-                ? \get_field($source_key, $source_post, false)
+                ? \get_field($source['write_key'], $source_post, false)
                 : \get_post_meta($source_post, $source_meta, true);
             if (!self::is_empty($value)) {
                 break;

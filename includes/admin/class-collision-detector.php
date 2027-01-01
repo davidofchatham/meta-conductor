@@ -75,6 +75,7 @@
 
 namespace BWS\MetaConductor\Admin;
 
+use BWS\MetaConductor\Core\AcfField;
 use BWS\MetaConductor\Admin\Config\ConfigHelpers;
 use BWS\MetaConductor\Handlers\TermsFromTermHierarchyHandler;
 use BWS\MetaConductor\RuleTypes\FieldFromRelatedPostRules;
@@ -252,6 +253,12 @@ class CollisionDetector {
      * @param string $key Target key from `RuleType::target_keys()`.
      */
     private static function canonical_key(string $key): string {
+        // A seamless Clone's compound key names the source field's meta.
+        if (str_starts_with($key, 'field|')) {
+            $field = AcfField::get(substr($key, strlen('field|')));
+
+            return $field !== null ? 'field|' . $field['write_key'] : $key;
+        }
         if (!str_starts_with($key, 'meta|') || !function_exists('acf_maybe_get_field')) {
             return $key;
         }

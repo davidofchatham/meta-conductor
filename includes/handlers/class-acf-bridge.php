@@ -17,6 +17,8 @@
 
 namespace BWS\MetaConductor\Handlers;
 
+use BWS\MetaConductor\Core\AcfField;
+
 // Prevent direct access
 if (!defined('ABSPATH')) {
     exit;
@@ -131,15 +133,11 @@ trait AcfBridge {
                 }
                 if (($field['type'] ?? '') === 'taxonomy'
                     && ($field['taxonomy'] ?? null) === $taxonomy) {
-                    // A seamless Clone lists its fields as top-level ones. A
-                    // name that differs from __name gained a prefix somewhere
-                    // in the Clone chain. Their compound key is one
-                    // update_field() can't resolve (it would use the key as the
-                    // meta key), so write by __key, the source field's.
-                    if (($field['name'] ?? '') === ($field['__name'] ?? $field['name'] ?? '')) {
+                    $own = AcfField::resolve($field);
+                    if ($own !== null) {
                         $matches[] = array(
-                            'name' => $field['name'] ?? '',
-                            'key'  => $field['__key'] ?? $field['key'] ?? '',
+                            'name' => $own['name'] ?? '',
+                            'key'  => $own['write_key'],
                         );
                     }
                 }

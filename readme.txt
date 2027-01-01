@@ -24,7 +24,7 @@ Meta Conductor adds rule-driven automation to WordPress taxonomies and meta fiel
 * Restrict which depths of a hierarchical taxonomy a post may carry
 * Cap how many terms a post may hold in a taxonomy
 
-Term rules read and write an ACF taxonomy field only when it is a top-level field or comes from a Clone field with no name prefix. A taxonomy field inside a Group, Repeater, Flexible Content, or prefixed Clone field is left alone.
+Term rules read and write an ACF taxonomy field only when it is a top-level field or comes from a Clone field with no name prefix. A taxonomy field inside a Group, Repeater, Flexible Content, or prefixed Clone field is left alone. The field rules likewise leave a field from a Seamless Clone field with a name prefix alone.
 
 Rules are authored as two ordered lists — one for rules that write terms, one for rules that format titles and slugs or compute field values — and they run in the order you put them in. The *Apply to Existing Posts* page runs them over posts that already exist.
 
