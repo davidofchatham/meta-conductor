@@ -10,6 +10,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - **A rule that restricts terms to the shallowest level no longer removes the terms it should keep.** With *Keep ancestor terms* also on, each save could strip the kept terms and leave only the top-level one. *Keep ancestor terms* now has no effect with the shallowest level, and its help text says so. Terms already removed do not come back.
+- **Scheduled and pending child posts now follow their parent's terms.** When a parent post changed, only published, draft, and private children were updated, so a scheduled child could go live with a term its parent had lost.
 
 ## [0.13.0] — 2026-12-08
 

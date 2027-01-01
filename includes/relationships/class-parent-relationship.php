@@ -32,14 +32,14 @@ final class ParentRelationship implements Relationship {
     /**
      * Post statuses a children query considers a child at all.
      *
-     * The reach the recursive descendant walk had before #62. NOT the rule's
-     * own `post_status` gate, which is applied by eligibility inside the
-     * child's own apply: enqueuing one post too many costs a no-op pass,
-     * missing one loses the propagation.
+     * Every status an editor can leave a post in. NOT the rule's own
+     * `post_status` gate, which is applied by eligibility inside the child's
+     * own apply: enqueuing one post too many costs a no-op pass, missing one
+     * loses the propagation.
      *
      * @var string[]
      */
-    private const CHILD_STATUSES = ['publish', 'draft', 'private'];
+    private const CHILD_STATUSES = ['publish', 'draft', 'private', 'pending', 'future'];
 
     /**
      * Immediate children by `"post_id|post_types"`, for the request.

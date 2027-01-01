@@ -38,6 +38,8 @@ if (!function_exists('get_post_status')) {
     function get_post_status($id) { return [1 => 'publish', 2 => 'draft', 3 => 'private'][$id] ?? false; }
 }
 
+function get_posts($args) { $GLOBALS['children_query'] = $args; return []; }
+
 require dirname(__DIR__) . '/vendor/autoload.php';
 require dirname(__DIR__) . '/autoload.php';
 
@@ -142,6 +144,13 @@ $check('parent: a dependent must pass post_types', !$parent->is_eligible_depende
 $check('parent: a dependent must pass post_status', !$parent->is_eligible_dependent($page_parent, $gated));
 $check('parent: a source is NOT gated on post_types', $parent->is_eligible_source($post_parent, $gated));
 $check('parent: a source is gated on post_status', !$parent->is_eligible_source($page_parent, $gated));
+
+// A scheduled or pending child must hear about a term its parent lost: the
+// removal is remembered only for the request that made it.
+$parent->dependents_of(1, ['post_types' => ['page']]);
+foreach (['publish', 'draft', 'private', 'pending', 'future'] as $status) {
+    $check("parent: children query covers {$status}", in_array($status, $GLOBALS['children_query']['post_status'], true));
+}
 
 // --- The zero-source gate (FW-5 02): eligible = resolved AND status-passing. ---
 $pub = ['post_status' => ['publish']];
