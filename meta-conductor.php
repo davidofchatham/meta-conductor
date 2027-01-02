@@ -8,6 +8,7 @@
  * License: GPL-2.0-or-later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: meta-conductor
+ * Requires at least: 6.5
  * Requires PHP: 8.1
  */
 
@@ -117,16 +118,6 @@ if (!function_exists('bws_meta_manager_init')) {
      * Plugin activation hook
      */
 	function bws_taxonomy_manager_activate() {
-		// Check PHP version
-		if (version_compare(PHP_VERSION, '8.1', '<')) {
-			deactivate_plugins(plugin_basename(__FILE__));
-			wp_die(
-				__('Meta Conductor requires PHP 8.1 or higher. Please update your PHP version.', 'meta-conductor'),
-				__('Plugin Activation Error', 'meta-conductor'),
-				array('back_link' => true)
-			);
-		}
-		
 		// Seed default options. Key must match BWS_Option_Rule_Storage::OPTION_NAME.
 		// Hard-coded literal because storage class isn't loaded during activation hook.
 		if (!get_option('bws_meta_conductor_settings')) {
@@ -145,6 +136,13 @@ if (!function_exists('bws_meta_manager_init')) {
 		// Set activation flag for welcome screen
 		set_transient('bws_taxonomy_manager_activated', true, 30);
 		
+		// Warn about missing recommended plugins
+		if (!function_exists('get_field') && is_admin()) {
+			set_transient('bws_taxonomy_manager_warnings', array(
+				__('ACF Pro is not active. Related post terms functionality will be limited.', 'meta-conductor'),
+			), 300); // 5 minutes
+		}
+
 		// Flush rewrite rules
 		flush_rewrite_rules();
 	}
@@ -162,9 +160,6 @@ if (!function_exists('bws_meta_manager_init')) {
 		// Clear any transients
 		delete_transient('bws_taxonomy_manager_activated');
 		
-		// Optional: Clear term level cache
-		bws_taxonomy_manager_clear_caches();
-		
 		// Flush rewrite rules
 		flush_rewrite_rules();
 	}
@@ -173,7 +168,7 @@ if (!function_exists('bws_meta_manager_init')) {
 	 * Plugin uninstall, run by uninstall.php when the plugin is deleted.
 	 *
 	 * Always clears what is useless without the plugin: cron events,
-	 * transients, caches and the dead tables. The rules, every other option
+	 * transients and the dead tables. The rules, every other option
 	 * and the plugin's post bookkeeping go only when the General tab's
 	 * "Delete all data" toggle (`delete_data_on_uninstall`) is on, so a
 	 * delete-and-reinstall keeps the rules by default.
@@ -197,7 +192,6 @@ if (!function_exists('bws_meta_manager_init')) {
 		}
 
 		bws_meta_conductor_drop_unused_tables();
-		bws_taxonomy_manager_clear_caches();
 
 		if (!$delete_data) {
 			return;
@@ -226,17 +220,6 @@ if (!function_exists('bws_meta_manager_init')) {
 		foreach (array('_bws_auto_terms', '_bws_raw_title', '_bws_applied_title') as $meta_key) {
 			delete_post_meta_by_key($meta_key);
 		}
-	}
-	
-	/**
-	 * Clear all plugin caches
-	 */
-	function bws_taxonomy_manager_clear_caches() {
-		// Clear term level cache
-		wp_cache_delete('bws_term_levels', 'bws_taxonomy_manager');
-		
-		// Clear any other plugin-specific caches
-		wp_cache_flush_group('bws_taxonomy_manager');
 	}
 	
 	/**
@@ -310,7 +293,6 @@ if (!function_exists('bws_meta_manager_init')) {
 			delete_option('bws_mc_kind_schema');
 
 			update_option('bws_meta_conductor_version', META_CONDUCTOR_VERSION);
-			bws_taxonomy_manager_clear_caches();
 		}
 	}
 
@@ -398,48 +380,6 @@ if (!function_exists('bws_meta_manager_init')) {
 	}, 10, 2);
 	
 	/**
-	 * Check system requirements on activation
-	 */
-	function bws_taxonomy_manager_check_requirements() {
-		$errors = array();
-		
-		// Check PHP version
-		if (version_compare(PHP_VERSION, '8.1', '<')) {
-			$errors[] = sprintf(
-				__('Meta Conductor requires PHP 8.1 or higher. You are running PHP %s.', 'meta-conductor'),
-				PHP_VERSION
-			);
-		}
-		
-		// Check WordPress version
-		if (version_compare(get_bloginfo('version'), '5.0', '<')) {
-			$errors[] = sprintf(
-				__('Meta Conductor requires WordPress 5.0 or higher. You are running WordPress %s.', 'meta-conductor'),
-				get_bloginfo('version')
-			);
-		}
-		
-		// Warn about missing recommended plugins
-		$warnings = array();
-		
-		if (!function_exists('get_field')) {
-			$warnings[] = __('ACF Pro is not active. Related post terms functionality will be limited.', 'meta-conductor');
-		}
-
-		// Display errors and warnings
-		if (!empty($errors)) {
-			$error_message = '<h3>' . __('Meta Conductor Requirements Not Met', 'meta-conductor') . '</h3>';
-			$error_message .= '<ul><li>' . implode('</li><li>', $errors) . '</li></ul>';
-			
-			wp_die($error_message, __('Plugin Activation Error', 'meta-conductor'), array('back_link' => true));
-		}
-		
-		if (!empty($warnings) && is_admin()) {
-			set_transient('bws_taxonomy_manager_warnings', $warnings, 300); // 5 minutes
-		}
-	}
-	
-	/**
 	 * Warn a site still holding pre-0.8.0 rule rows: the migration off them was
 	 * deleted, so they run nothing until the site updates through 0.9.x.
 	 */
@@ -481,9 +421,4 @@ if (!function_exists('bws_meta_manager_init')) {
 			<?php
 		}
 	});
-	
-	/**
-	 * Add system check to activation
-	 */
-	add_action('activate_' . plugin_basename(__FILE__), 'bws_taxonomy_manager_check_requirements');
 }

@@ -9,6 +9,7 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The plugin can no longer be activated on a WordPress version older than 6.5**, the version it requires.
 - **Imports and scripts no longer miss posts created partway through a run.** If a rule had already processed a parent (or a related post) and the script then added a child (or a post pointing to it) and changed the terms, the new post got none of them until it was saved again.
 - **A rule that restricts terms to the shallowest level no longer removes the terms it should keep.** With *Keep ancestor terms* also on, each save could strip the kept terms and leave only the top-level one. *Keep ancestor terms* now has no effect with the shallowest level, and its help text says so. Terms already removed do not come back.
 - **Scheduled and pending child posts now follow their parent's terms.** When a parent post changed, only published, draft, and private children were updated, so a scheduled child could go live with a term its parent had lost.
